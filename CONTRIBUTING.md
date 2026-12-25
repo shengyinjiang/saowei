@@ -114,7 +114,13 @@ Read [DESIGN.md](DESIGN.md) first. Colors, text sizes, corners and shadows are s
 
 Versions are dates: year, month and day, and the release of that day. `26.1225.1` is the first release on December 25, 2026, and January 3, 2027 starts with `27.103.1` (no leading zeros).
 
-To release: change `version` in `Cargo.toml`, run `cargo build` so `Cargo.lock` follows, add a section to `CHANGELOG.md`, and open a pull request with only these changes. After it is merged, push a tag such as `v26.1225.1` on `main`. GitHub builds the installer and publishes it to Releases.
+To release: change `version` in `Cargo.toml`, run `cargo build` so `Cargo.lock` follows, add a section to `CHANGELOG.md`, and open a pull request with only these changes. After it is merged, build the installer on your own Mac from `main` and publish it:
+
+```sh
+rustup target add aarch64-apple-darwin x86_64-apple-darwin
+UNIVERSAL=1 DMG=1 bash scripts/package.sh
+gh release create v26.1225.1 dist/Saowei-26.1225.1.dmg dist/Saowei-26.1225.1.dmg.sha256 --target main --title "扫尾 Saowei 26.1225.1" --notes-file .github/RELEASE_NOTES.md
+```
 
 ## Before you open a pull request
 
@@ -230,7 +236,13 @@ SAOWEI_LANG=en cargo run -q -p saowei-cli -- rules --md > docs/rules.md
 
 版本号是日期：年、月日、当天第几版。`26.1225.1` 是 2026 年 12 月 25 日的第一版；2027 年 1 月 3 日从 `27.103.1` 开始（前面不补 0）。
 
-发布时：改 `Cargo.toml` 里的 `version`，跑一次 `cargo build` 让 `Cargo.lock` 跟上，在 `CHANGELOG.md` 加一节，单独提一个 PR。合并后，在 `main` 上推送 `v26.1225.1` 这样的标签。GitHub 会自动打包并发到 Releases。
+发布时：改 `Cargo.toml` 里的 `version`，跑一次 `cargo build` 让 `Cargo.lock` 跟上，在 `CHANGELOG.md` 加一节，单独提一个 PR。合并后，在自己的 Mac 上切到 `main`，打好安装包再发布：
+
+```sh
+rustup target add aarch64-apple-darwin x86_64-apple-darwin
+UNIVERSAL=1 DMG=1 bash scripts/package.sh
+gh release create v26.1225.1 dist/Saowei-26.1225.1.dmg dist/Saowei-26.1225.1.dmg.sha256 --target main --title "扫尾 Saowei 26.1225.1" --notes-file .github/RELEASE_NOTES.md
+```
 
 ## 提交 PR 之前
 
