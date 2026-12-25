@@ -70,18 +70,6 @@ h1 { font-size: 20px; font-weight: 600; letter-spacing: -.01em; }
 .tools { display: flex; gap: 6px; margin-top: 30px; }
 .toggle[aria-pressed=true] { background: var(--blue); color: var(--on-blue); } .toggle[aria-disabled=true] { opacity: .4; }
 
-/* 一类内容一个图标 */
-.tiles { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 24px; }
-.tile { position: relative; }
-.tile > button { width: 88px; height: 84px; border-radius: 10px; background: var(--card); display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 7px; padding-bottom: 12px; font-weight: 500; }
-.tile > button .glyph { width: 23px; height: 23px; }
-.tile.off { opacity: .5; } 
-.tile > .glyph { position: absolute; top: 8px; right: 8px; width: 12px; height: 12px; pointer-events: none; }
-/* 选上的方块带蓝色，一眼看出哪些会被清理 */
-.tile.on > button, .tile.some > button { background: color-mix(in srgb, var(--blue) 11%, var(--card)); }
-.tile.on > button { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--blue) 40%, transparent); }
-.tile.on > .glyph, .tile.some > .glyph { color: var(--blue); width: 15px; height: 15px; top: 7px; right: 7px; }
-.tile.some > .glyph { opacity: .5; }
 .what { color: var(--soft); max-width: 68ch; margin-bottom: 14px; } .what b { color: var(--ink); font-weight: 600; }
 .hint { display: flex; align-items: center; gap: 12px; min-height: 30px; margin-bottom: 4px; padding-bottom: 6px; border-bottom: 1px solid var(--line); color: var(--soft); font-size: 12px; }
 dd.row { display: flex; align-items: center; gap: 6px; }
@@ -92,6 +80,7 @@ dd.row { display: flex; align-items: center; gap: 6px; }
 .line .glyph { width: 15px; height: 15px; color: var(--soft); } .line.batch > .glyph:first-child { width: 18px; height: 18px; }
 .path { display: flex; min-width: 0; white-space: nowrap; -webkit-user-select: text; }
 .path .pre { flex: 0 1 auto; min-width: 2.5em; overflow: hidden; text-overflow: ellipsis; color: var(--soft); }
+.path .pre:empty { display: none; }
 .path .name { flex: 0 0 auto; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 .who { display: flex; gap: 5px; align-items: center; } .who .app { width: 17px; height: 17px; }
 .space.open { margin: 4px 0 10px; } .space .items { border-left: 1px solid var(--line); margin-left: 7px; padding-left: 20px; font-size: 12px; }
@@ -137,8 +126,6 @@ button:disabled, [aria-disabled=true] { cursor: default; }
 button { transition: background-color .12s, color .12s, transform .12s, box-shadow .15s, opacity .12s; }
 nav button:hover { background: light-dark(rgb(0 0 0 / .05), rgb(255 255 255 / .07)); }
 nav button:active, .ib:active { transform: scale(.9); }
-.tile > button:hover { background: light-dark(rgb(0 0 0 / .075), rgb(255 255 255 / .1)); transform: translateY(-1px); }
-.tile > button:active { transform: scale(.97); }
 .main:hover, #clean:hover { filter: brightness(1.08); } .main:active, .plain:active { transform: scale(.97); }
 .plain:hover { background: light-dark(#f2f2f2, rgb(255 255 255 / .22)); }
 .line:has(> .ib):hover .path, .space > .line:hover .path { color: var(--ink); }
@@ -169,11 +156,14 @@ dialog[open] { animation: pop .18s ease-out; }
 #tip { transition: opacity .12s; }
 .choice { display: flex; align-items: center; justify-content: space-between; width: 100%; padding: 8px 10px; border-radius: 7px; }
 .choice:hover { background: var(--pick); } .choice .glyph { color: var(--blue); width: 16px; height: 16px; }
-.tiles:has(.named) .tile > button { height: 100px; justify-content: flex-start; padding: 22px 0 0; gap: 5px; }
-.tile small { max-width: 78px; font-size: 10.5px; font-weight: 400; color: var(--soft); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* 蓝色只表示"会被清理"。正在看的方块用深一点的灰底，加一个小箭头指向下面的列表 */
-.tile.open > button { background: var(--pick); }
-.tile.open.on > button, .tile.open.some > button { background: color-mix(in srgb, var(--blue) 22%, var(--card)); }
-.tile.open::after { content: ""; position: absolute; left: 50%; bottom: -13px; margin-left: -6px; border: 6px solid transparent; border-top-color: var(--soft); border-bottom: 0; }
 .main.bad { background: var(--bad); transition: none; } dialog dd.danger { color: var(--bad); }
+/* 能展开的一行：左边打勾，右边整行点开 */
+.row { display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: 6px; align-items: center; }
+.fold { display: grid; grid-template-columns: auto minmax(0, 1fr) auto 58px 62px 14px; gap: 10px; align-items: center; min-height: 38px; padding: 0 8px; border-radius: 8px; text-align: left; }
+.fold:hover:not(:disabled) { background: var(--card); } .fold:disabled { cursor: default; }
+.fold > .glyph:first-child { width: 18px; height: 18px; } .fold > .glyph:last-child { width: 12px; height: 12px; color: var(--soft); }
+.fold .r { text-align: right; } .row.off .fold { color: var(--soft); }
+.who .glyph { width: 15px; height: 15px; color: var(--soft); }
+.inside { margin-left: 7px; padding: 4px 0 6px 21px; border-left: 1px solid var(--line); }
+.inside .what { margin: 2px 0 8px 8px; font-size: 12px; } .inside > .items { border: 0; margin: 0; padding: 0 8px; }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
