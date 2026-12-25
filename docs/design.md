@@ -1,0 +1,106 @@
+[简体中文](设计.md)
+
+# Saowei: Design
+
+## The problem
+
+Run several agents on one Mac and they can add several gigabytes a day: session scratch files, old program versions, update installers, conversation records, copies of your code. Ordinary cleanup apps don't recognize these folders, and it's easy to delete the wrong thing by hand.
+
+Saowei answers three questions: what is taking up the space, what can be cleaned, and how much was added today.
+
+## Four principles
+
+1. **Report only the space you will really get back.** Cloned files on APFS look as if they take up space, but deleting them frees nothing. Saowei reads the private size of each file, and counts hard links only once.
+2. **Leave anything in use alone.** If a program has it open, it changed recently, or its app is still running, it isn't cleaned. When Saowei can't tell, it assumes the item is in use.
+3. **Save your work first.** Temporary folders that hold reports, videos or documents aren't selected by default. You can copy those files to `~/Saowei Archive` before cleaning. Every copy is verified byte by byte, and if one fails, the folder isn't cleaned.
+4. **Everything cleaned can be recovered, and everything touched is logged.** Cleaning doesn't delete right away. Items go to the holding area first, and one click puts them back. Every clean, put-back and delete is recorded in the cleaning log. If the log can't be written, nothing is touched.
+
+## Levels
+
+| Level | What qualifies | Selected by default | How it is cleaned |
+|---|---|---|---|
+| Safe | Rebuilt automatically, or known to be useless | Yes | Held for 3 days in the holding area, then deleted automatically |
+| Review | May still be useful, such as old conversations, images and copies of code | No | Stays in the holding area until you empty it |
+| Listed only | Deleting it would break something, or it is your data | Can't be selected | Never cleaned |
+
+Git worktrees are the exception: `git worktree remove` removes the folder and keeps the branch, without going through the holding area.
+
+If you need the space right away, you can choose to delete immediately and skip the 3 days.
+
+## Daily cleaning
+
+Daily cleaning is off by default, and you can only turn it on after cleaning once by hand. It then runs at 12:30 every day as a macOS scheduled job, so Saowei doesn't need to be open. It first deletes items whose holding period is over, then moves Safe items into the holding area, and sends a notification when it's done. Review items are never touched automatically. If a single run would clean more than 20 GB, it holds off and asks you to take a look first.
+
+## Safety checks
+
+Everything is checked once during the scan, and each item is checked again just before it is touched. An item that fails any of these checks is skipped:
+
+- The path must be inside the folder named by the rule, and can't be that folder itself.
+- The path can't go through a symbolic link. For links inside a folder, only the link is deleted, never what it points to.
+- A fixed list of protected places can't be deleted even if a rule is wrong: keys, sign-in data, agent settings, skills and memory, Desktop, Documents, Downloads and more.
+- No program has it open, and no running program's launch command mentions it.
+- Nothing in it has changed since the scan.
+- Old program versions: Saowei first finds out which version is in use. If it can't, it cleans none of them.
+- Worktrees: any with uncommitted changes, files that exist only there and aren't in Git, or commits that are on no branch are left alone.
+
+The interface can only pass item IDs to the core, never paths.
+
+## Projects
+
+Agents don't leave clutter only in hidden folders. More of it is in the projects they have worked on.
+
+- **Where to look:** Saowei reads the agents' own records (Claude Code's project list, Codex's settings and conversations, and the workspace lists in Cursor and Antigravity) and looks only in those folders, instead of searching the whole disk.
+- **What to look for:** abandoned Git worktrees, workspaces auto-created for a single conversation, dependencies and build caches, test screenshots and reports, build output, and large folders that aren't in Git.
+- **What counts as abandoned:** the last change anywhere in the project, not in the folder itself. If the project is still in use, nothing inside it is cleaned.
+- **Avoiding mistakes:** a matching name isn't enough. The matching project file has to be next to it, and if even one file inside is tracked by Git, the folder is treated as part of the project.
+
+## Open source projects we learned from
+
+We borrowed ideas only and used none of their code.
+
+| Project | What we borrowed |
+|---|---|
+| [Mole](https://github.com/tw93/Mole) | Leave recently used projects unselected, and skip anything that can't be proven safe |
+| [kondo](https://github.com/tbillington/kondo) | Identify the project type first, then look for the build folders that go with it |
+| [npkill](https://github.com/voidcosmos/npkill) | Show how long each project has gone untouched |
+
+## Code layout
+
+```
+crates/core   The core: rules, scanning, cleaning, holding area, growth history
+  rules/rules.toml   Cleaning rules, kept separate from the code
+crates/cli    The saowei command-line tool
+crates/app    The desktop app: Rust plus the WebKit built into macOS
+  ui/                The interface (HTML, CSS and JS, compiled into the app)
+assets        Icon
+scripts       Packaging, icon rendering, demo data
+```
+
+Saowei keeps its own data in `~/Library/Application Support/Saowei`: the holding area, the cleaning log and the growth history.
+
+**Why the interface uses the system WebKit:** there is no browser engine to bundle, so the app is only a few megabytes, and Chinese fonts, dark mode and accessibility all come from macOS. Every page is compiled into the app, and opening external web pages is blocked.
+
+## Interface
+
+Saowei is Mac-only, so it follows Apple's own design.
+
+- **Icons instead of words.** The sidebar, content types, states and actions are all icons. Hover over one, or select it with the keyboard, to see its name and a description. Text is saved for what you actually need to read: project paths, sizes, and how long something has gone untouched.
+- **Solid icons.** Each is a solid shape with cutouts rather than a thin outline, the same approach as the macOS battery icon. The icons come from Phosphor (MIT license).
+- **System colors and materials.** The accent color follows the one chosen in System Settings. The sidebar uses the macOS translucent material. Checkboxes, buttons and dialogs are styled like system controls, and light and dark mode follow the system.
+- **A checkmark means only one thing: this will be cleaned.** Tiles are only for opening a category to see what's inside, and blue shows whether anything in it is selected. Choosing what to clean always happens in the list below, which says at the top "Checked items will be cleaned".
+- **You can tell what's clickable.** The pointer turns into a hand, and controls respond to both hover and press. Animation is limited to a few places: the number counts up after a scan, the main button gently pulses, lists unfold, and a checkmark is drawn when cleaning finishes. These use the animation built into the system's browser engine, without Lottie, and all of them are off when Reduce Motion is on in macOS.
+- **A sidebar plus content.** Choose on the left, and see only that choice on the right: Overview, Projects, each agent, Holding area, Cleaning log, and What gets cleaned.
+- **The overview has just one number and one button.** Below them is a row of small icons: items to review, what can be cleaned after quitting apps, and the change in disk space. Below that are the controls to scan again and to turn daily cleaning on or off.
+
+## Languages
+
+Simplified Chinese and English. Saowei follows the system language by default. You can choose one yourself with the language button on the overview page (Follow macOS, 简体中文, English) or with a command such as `saowei lang zh`. The choice is stored in Saowei's data folder and shared by the app, the command-line tool and daily cleaning. Set `SAOWEI_LANG=zh` or `SAOWEI_LANG=en` to override it temporarily.
+
+- The Chinese and English for each message sit side by side in the code, so you can't change one and miss the other: `tr!("中文", "English")` in Rust and `L('中文', 'English')` in the interface.
+- Every rule in `rules.toml` has `name_en`, `why_en` and `effect_en`, and tests make sure none are missing.
+- Records on disk store only the rule ID. The name is looked up in the current language when it's shown, so old records switch along with the language.
+- The English name is Saowei for now. To change it, edit `scripts/package.sh` and the places that use `i18n::pick("扫尾", "Saowei")`.
+
+## App icon
+
+A solid white circle on a blue gradient, with a single sweeping stroke cut out of it. The name 扫尾 (sǎo wěi) means sweeping up what's left at the end. Like the icons in the interface, it is a solid shape with a cutout. The source file is `assets/icon.svg`, which is rendered at every size during packaging.
