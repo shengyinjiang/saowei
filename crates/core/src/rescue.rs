@@ -7,10 +7,13 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 
 const ALWAYS: &[&str] = &[
-    "mp4", "mov", "webm", "wav", "mp3", "m4a", "docx", "pptx", "xlsx", "key", "pdf", "psd", "blend", "glb", "md",
-    "csv", "tsv",
+    "mp4", "mov", "webm", "wav", "mp3", "m4a", "docx", "pptx", "xlsx", "key", "pages", "numbers", "pdf", "psd", "ai",
+    "sketch", "fig", "blend", "glb", "md", "csv", "tsv", "zip", "rar", "7z",
 ];
-const IF_NAMED: &[&str] = &["html", "txt", "json", "png", "jpg"];
+const IF_NAMED: &[&str] = &["html", "txt", "json"];
+/// 图片大多是自动截图。名字里有中文，或有下面这些词，才像是给人看的。
+const IMAGES: &[&str] = &["png", "jpg", "jpeg", "webp", "gif", "heic", "svg"];
+const IMAGE_NAMES: &[&str] = &["design", "cover", "poster", "logo", "mockup"];
 const NAMES: &[&str] = &[
     "报告", "结果", "结论", "总结", "成片", "成品", "终稿", "定稿", "final", "report", "summary",
 ];
@@ -57,7 +60,12 @@ pub fn is_outcome(rel: &Path) -> bool {
     if ALWAYS.contains(&ext.as_str()) {
         return !BOILERPLATE.contains(&stem.as_str());
     }
-    IF_NAMED.contains(&ext.as_str()) && NAMES.iter().any(|n| stem.contains(n))
+    let named = NAMES.iter().any(|n| stem.contains(n));
+    if IMAGES.contains(&ext.as_str()) {
+        let chinese = stem.chars().any(|c| ('\u{4e00}'..='\u{9fff}').contains(&c));
+        return named || chinese || IMAGE_NAMES.iter().any(|n| stem.contains(n));
+    }
+    IF_NAMED.contains(&ext.as_str()) && named
 }
 
 pub fn find(root: &Path) -> Outcomes {
@@ -159,5 +167,10 @@ mod tests {
         assert!(!is_outcome(Path::new("qa-a/shot.png")));
         assert!(!is_outcome(Path::new("node_modules/x/report.json")));
         assert!(!is_outcome(Path::new("a.js")));
+        assert!(is_outcome(Path::new("out/设计稿.png")));
+        assert!(is_outcome(Path::new("out/logo-v2.svg")));
+        assert!(is_outcome(Path::new("out/方案.pages")));
+        assert!(is_outcome(Path::new("out/交付.zip")));
+        assert!(!is_outcome(Path::new("shots/step-2.jpeg")));
     }
 }

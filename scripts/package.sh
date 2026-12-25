@@ -30,6 +30,7 @@ app="dist/扫尾.app"
 rm -rf "$app"; mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 iconutil -c icns "$set" -o "$app/Contents/Resources/icon.icns"
 cp "$bin/saowei-app" "$bin/saowei" "$app/Contents/MacOS/"
+{ cat LICENSE; printf '\n\n----------------------------------------\nPhosphor Icons\n\n'; cat assets/PHOSPHOR-LICENSE; } > "$app/Contents/Resources/LICENSE.txt"
 cat > "$app/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">

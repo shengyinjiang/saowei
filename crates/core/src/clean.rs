@@ -5,8 +5,9 @@ use crate::inuse::InUse;
 use crate::log::{self, Action, Record};
 use crate::rules::{Kind, Rule};
 use crate::scan::{self, Item, Report};
-use crate::{fsx, quarantine, rescue, safety, worktree};
+use crate::{fsx, keep, quarantine, rescue, safety, workspace, worktree};
 use serde::Serialize;
+use std::collections::HashMap;
 use std::path::PathBuf;
 
 #[derive(Debug, Clone, Serialize)]
@@ -62,9 +63,23 @@ pub fn run_with(env: &Env, report: &Report, ids: &[String], opts: &Options, inus
         ..Summary::default()
     };
     let archive = env.archive_dir.join(env::local_stamp(env.now));
+    let mut projects: HashMap<&PathBuf, bool> = HashMap::new();
     for item in report.items.iter().filter(|i| ids.contains(&i.id)) {
         let rule = report.rule_of(item);
-        let outcome = match recheck(env, rule, item, inuse) {
+        let changed = item.project.as_ref().is_some_and(|p| {
+            *projects
+                .entry(p)
+                .or_insert_with(|| workspace::changed_since(p, report.started))
+        });
+        let ready = if changed {
+            Err(crate::tr!(
+                "所在的项目在扫描之后又有改动",
+                "Its project changed since the scan"
+            ))
+        } else {
+            recheck(env, rule, item, inuse)
+        };
+        let outcome = match ready {
             Err(why) => Outcome::Skipped(why),
             Ok(()) => match clean_one(env, rule, item, opts, &archive, &mut sum) {
                 Ok(o) => o,
@@ -91,6 +106,14 @@ pub fn run_with(env: &Env, report: &Report, ids: &[String], opts: &Options, inus
 fn recheck(env: &Env, rule: &Rule, item: &Item, inuse: &InUse) -> Result<(), String> {
     if !item.status.cleanable() {
         return Err(item.status.label());
+    }
+    // 名单可能在扫描之后改过，重新读一遍。
+    let list = keep::load(env);
+    if list.broken {
+        return Err(keep::broken_text());
+    }
+    if item.all_paths().any(|p| list.covers(p)) {
+        return Err(scan::Status::Kept.label());
     }
     if let Some(app) = rule.quit.iter().find(|a| inuse.app_running(a)) {
         return Err(crate::tr!("{} 开着", "{} is open", app.trim_end_matches(".app")));

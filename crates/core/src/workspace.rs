@@ -35,6 +35,7 @@ pub struct Workspace {
 pub struct Leftover {
     pub rule: usize,
     pub path: PathBuf,
+    pub project: PathBuf,
     /// 所在项目最近一次改动。项目还在用，里面的东西就不算废弃。
     pub project_newest: i64,
 }
@@ -275,6 +276,7 @@ fn inspect(set: &RuleSet, root: &Path, nested: &[&PathBuf]) -> (Usage, Vec<(Left
             Leftover {
                 rule,
                 path,
+                project,
                 project_newest,
             },
             bytes,
@@ -285,6 +287,11 @@ fn inspect(set: &RuleSet, root: &Path, nested: &[&PathBuf]) -> (Usage, Vec<(Left
 
 /// 表示"肯定还在用"的时间，比任何真实时间都晚。
 const STILL_IN_USE: i64 = i64::MAX / 4;
+
+/// 扫描之后项目里的代码又改过，或者现在读不全。清理前用它再确认一次。
+pub fn changed_since(project: &Path, at: i64) -> bool {
+    last_change(project) > at || worktree::list(project).iter().any(|wt| last_change(wt) > at)
+}
 
 fn touch(newest: &mut HashMap<PathBuf, i64>, project: &Path, at: i64) {
     let t = newest.entry(project.to_path_buf()).or_insert(0);

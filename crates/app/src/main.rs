@@ -1,18 +1,18 @@
 //! 扫尾桌面应用：系统自带的网页视图显示界面，内核负责全部文件操作。
 //! 界面只能传条目编号，不能传路径；路径只从最近一次扫描结果里取。
 
-use muda::{AboutMetadata, Menu, PredefinedMenuItem, Submenu};
+use muda::{AboutMetadata, Menu, MenuEvent, MenuItem, PredefinedMenuItem, Submenu};
 use saowei_core::clean::{self, Options, Outcome};
 use saowei_core::i18n::pick;
 use saowei_core::rules::RuleSet;
 use saowei_core::scan::{self, Report};
-use saowei_core::{Env, advise, auto, history, log, quarantine};
+use saowei_core::{Env, advise, auto, history, keep, log, quarantine};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::io::Write;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::sync::mpsc;
+use std::sync::{Arc, mpsc};
 use tao::dpi::LogicalSize;
 use tao::event::{Event, WindowEvent};
 use tao::event_loop::{ControlFlow, EventLoopBuilder};
@@ -24,14 +24,32 @@ use wry::WebViewBuilder;
 #[serde(tag = "cmd", rename_all = "lowercase")]
 enum Request {
     Scan,
-    Clean { ids: Vec<String>, rescue: bool, now: bool },
+    Clean {
+        ids: Vec<String>,
+        rescue: bool,
+        now: bool,
+    },
     Stash,
-    Restore { ids: Vec<String> },
-    Purge { ids: Vec<String> },
-    Reveal { id: String },
-    Auto { on: bool },
-    Lang { value: String },
-    Skill,
+    Restore {
+        ids: Vec<String>,
+    },
+    Purge {
+        ids: Vec<String>,
+    },
+    Reveal {
+        id: String,
+    },
+    Auto {
+        on: bool,
+    },
+    Lang {
+        value: String,
+    },
+    /// 以后别清。`id` 是条目编号，或者工作目录的路径，都只认最近一次扫描里有的。
+    Keep {
+        id: String,
+        on: bool,
+    },
     Drag,
 }
 
@@ -72,6 +90,11 @@ fn main() {
 
     let menu = build_menu();
     menu.init_for_nsapp();
+    let picked = events.create_proxy();
+    let done = events.create_proxy();
+    MenuEvent::set_event_handler(Some(Arc::new(move |e: MenuEvent| {
+        let _ = picked.send_event(json!({"type": "menu", "id": e.id.0}));
+    })));
 
     let window = WindowBuilder::new()
         .with_title(pick("扫尾", "Saowei"))
@@ -109,6 +132,30 @@ fn main() {
         match event {
             Event::UserEvent(reply) if reply["type"] == "drag" => {
                 let _ = window.drag_window();
+            }
+            Event::UserEvent(e) if e["type"] == "menu" && e["id"] == EXPORT => {
+                let choose = rfd::AsyncFileDialog::new()
+                    .set_parent(&window)
+                    .set_title(pick("导出到哪个文件夹", "Export to"))
+                    .pick_folder();
+                let done = done.clone();
+                // 等你选文件夹的时候，界面照常能用。
+                std::thread::spawn(move || {
+                    if let Some(dir) = pollster::block_on(choose) {
+                        let _ = done.send_event(export_skill(dir.path()));
+                    }
+                });
+            }
+            Event::UserEvent(e) if e["type"] == "menu" && e["id"] == VERSION => {
+                let _ = Command::new("/usr/bin/open").arg(RELEASES).spawn();
+            }
+            Event::UserEvent(e) if e["type"] == "menu" && e["id"] == LICENSE => {
+                if let Err(e) = open_license() {
+                    let _ = done.send_event(toast(Err(e)));
+                }
+            }
+            Event::UserEvent(e) if e["type"] == "menu" && e["id"] == COPY => {
+                let _ = done.send_event(copy_skill());
             }
             Event::UserEvent(reply) => {
                 let _ = webview.evaluate_script(&format!("saowei.receive({reply})"));
@@ -163,11 +210,33 @@ fn about() -> AboutMetadata {
     }
 }
 
+const EXPORT: &str = "export-skill";
+const COPY: &str = "copy-skill";
+const VERSION: &str = "version";
+const LICENSE: &str = "license";
+const RELEASES: &str = "https://github.com/shengyinjiang/saowei/releases";
+
 fn build_menu() -> Menu {
     let menu = Menu::new();
     let app = Submenu::new(pick("扫尾", "Saowei"), true);
     let _ = app.append_items(&[
         &PredefinedMenuItem::about(Some(pick("关于扫尾", "About Saowei")), Some(about())),
+        // 点了打开下载页，可以看有没有新版。
+        &MenuItem::with_id(
+            VERSION,
+            format!("{} {}", pick("当前版本", "Version"), env!("CARGO_PKG_VERSION")),
+            true,
+            None,
+        ),
+        &MenuItem::with_id(LICENSE, pick("查看许可协议", "View License"), true, None),
+        &PredefinedMenuItem::separator(),
+        &MenuItem::with_id(EXPORT, pick("导出 Skill…", "Export Skill…"), true, None),
+        &MenuItem::with_id(
+            COPY,
+            pick("复制 Skill 安装提示词", "Copy Skill Install Prompt"),
+            true,
+            None,
+        ),
         &PredefinedMenuItem::separator(),
         &PredefinedMenuItem::hide(Some(pick("隐藏扫尾", "Hide Saowei"))),
         &PredefinedMenuItem::hide_others(Some(pick("隐藏其他", "Hide Others"))),
@@ -255,13 +324,36 @@ impl Worker {
                 Err(e) => vec![error(e)],
             },
             Request::Drag => vec![],
-            Request::Skill => vec![match copy_skill() {
-                Ok(()) => notice(saowei_core::tr!(
-                    "已复制，去粘贴给 Agent",
-                    "Copied. Paste it to your agent"
-                )),
-                Err(e) => error(e),
-            }],
+            Request::Keep { id, on } => {
+                let Some(report) = &mut self.report else {
+                    return vec![error(saowei_core::tr!("请先扫描", "Scan first"))];
+                };
+                let items = report.items.iter().filter(|i| i.id == id).map(|i| &i.path);
+                let spaces = report.workspaces.iter().map(|w| &w.path);
+                let Some(path) = items
+                    .chain(spaces.filter(|p| p.as_path() == Path::new(&id)))
+                    .next()
+                    .cloned()
+                else {
+                    return vec![error(saowei_core::tr!(
+                        "没找到这一项，请重新扫描",
+                        "Not found. Scan again"
+                    ))];
+                };
+                if let Err(e) = keep::set(&env, &path, on) {
+                    return vec![error(e)];
+                }
+                report.apply_keep(&keep::load(&env));
+                let last = if on {
+                    notice(saowei_core::tr!("以后不会清它", "Saowei won't clean it"))
+                } else {
+                    notice(saowei_core::tr!(
+                        "已取消，又可以清了",
+                        "Undone. It can be cleaned again"
+                    ))
+                };
+                vec![json!({"type": "report", "data": report, "demo": is_demo()}), last]
+            }
             Request::Auto { on } => {
                 let done = match program() {
                     Some(p) if on => auto::enable(&env, &p),
@@ -422,27 +514,60 @@ fn program() -> Option<PathBuf> {
     p.is_file().then_some(p)
 }
 
-/// 把安装技能的那段话放进剪贴板。
-fn copy_skill() -> Result<(), String> {
-    let failed = || saowei_core::tr!("没复制成功，请再试一次", "Couldn't copy. Try again");
-    let bin = program().ok_or(saowei_core::tr!(
+/// 只弹一句提示，不影响正在进行的扫描。
+fn toast(result: Result<String, String>) -> Value {
+    json!({"type": "toast", "text": result.unwrap_or_else(|e| e)})
+}
+
+fn tool() -> Result<PathBuf, String> {
+    program().ok_or(saowei_core::tr!(
         "找不到命令行程序，请用打包好的扫尾打开",
         "Can't find the command-line tool. Open the packaged Saowei app instead."
-    ))?;
-    let text = advise::install_text(&bin)?;
-    let mut copy = Command::new("/usr/bin/pbcopy")
-        .env("LC_CTYPE", "UTF-8")
-        .stdin(Stdio::piped())
-        .spawn()
-        .map_err(|_| failed())?;
-    let wrote = copy
-        .stdin
-        .take()
-        .is_some_and(|mut i| i.write_all(text.as_bytes()).is_ok());
-    match copy.wait() {
-        Ok(s) if wrote && s.success() => Ok(()),
-        _ => Err(failed()),
-    }
+    ))
+}
+
+/// 打包时放进应用里的许可协议。
+fn open_license() -> Result<(), String> {
+    let file = std::env::current_exe()
+        .ok()
+        .and_then(|p| Some(p.parent()?.parent()?.join("Resources/LICENSE.txt")))
+        .filter(|p| p.is_file())
+        .ok_or(saowei_core::tr!(
+            "没找到许可协议，请用打包好的扫尾打开",
+            "License not found. Open the packaged Saowei app instead."
+        ))?;
+    let _ = Command::new("/usr/bin/open").arg("-t").arg(file).spawn();
+    Ok(())
+}
+
+fn export_skill(dir: &Path) -> Value {
+    toast(tool().and_then(|bin| advise::export(&bin, dir)).map(|to| {
+        let _ = Command::new("/usr/bin/open").arg("-R").arg(to).status();
+        saowei_core::tr!(
+            "已导出。把 saowei 文件夹放进 Agent 的技能文件夹就能用",
+            "Exported. Put the saowei folder in your agent's skills folder"
+        )
+    }))
+}
+
+/// 把安装技能的那段话放进剪贴板。
+fn copy_skill() -> Value {
+    let copy = |text: String| {
+        let mut p = Command::new("/usr/bin/pbcopy")
+            .env("LC_CTYPE", "UTF-8")
+            .stdin(Stdio::piped())
+            .spawn()
+            .ok()?;
+        p.stdin.take()?.write_all(text.as_bytes()).ok()?;
+        p.wait().ok()?.success().then_some(())
+    };
+    toast(tool().and_then(|bin| advise::install_text(&bin)).and_then(|text| {
+        copy(text).ok_or(saowei_core::tr!("没复制成功，请再试一次", "Couldn't copy. Try again"))?;
+        Ok(saowei_core::tr!(
+            "已复制，粘贴给 Claude Code 或 Codex 就能安装",
+            "Copied. Paste it to Claude Code or Codex to install"
+        ))
+    }))
 }
 
 fn is_demo() -> bool {

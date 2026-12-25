@@ -48,8 +48,10 @@ Every rule is in [`rules.toml`](crates/core/rules/rules.toml). For a readable ve
 
 1. **Only report space you will really get back.** APFS clones look large but free nothing when deleted. Saowei reads how much space each file holds on its own, and counts hard links once.
 2. **Leave alone what is in use.** Anything a program has open, anything changed recently, and anything whose app is still running is skipped. If Saowei can't tell, it treats the item as in use.
-3. **Rescue your work first.** Scratch folders that hold reports, videos or documents aren't selected by default. Saowei can copy those files to `~/Saowei Archive` first and compare them byte by byte. If the copy fails, the folder isn't cleaned.
+3. **Rescue your work first.** Scratch folders that hold reports, videos, documents, design files or archives aren't selected by default. Saowei can copy those files to `~/Saowei Archive` first and compare them byte by byte. If the copy fails, the folder isn't cleaned.
 4. **What you clean can be put back, and everything is logged.** Cleaned items move to a holding area instead of being deleted. If the log can't be written, nothing is touched.
+
+To keep a project for good, click the shield to its right. Neither you nor daily cleaning will touch it. Click again to undo.
 
 Three cases can't be undone from the holding area:
 
@@ -113,7 +115,9 @@ Two more options for `clean`:
 
 ## Ask an agent
 
-Not sure what to clean? Click the robot icon on the Overview page, copy the message, and paste it to Claude Code or Codex. It installs the Saowei skill, takes a look, and tells you what it suggests cleaning and keeping. After that, just ask it to check what can be cleaned with Saowei.
+Not sure what to clean? In the menu bar, choose Saowei → Copy Skill Install Prompt, and paste it to Claude Code or Codex. It installs the Saowei skill, takes a look, and tells you what it suggests cleaning and keeping. After that, just ask it to check what can be cleaned with Saowei.
+
+To place the skill file yourself, choose Export Skill… instead.
 
 - It only suggests. You still do the cleaning in Saowei. Refusing `--yes` prevents mistakes, but it can't hold back an agent that is free to run any command, so don't let it skip permission prompts.
 - Saowei itself never goes online. The agent does read folder names, and those go to the AI service behind it.

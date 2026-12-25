@@ -57,6 +57,37 @@ fn quoted(p: &Path) -> String {
     format!("'{}'", p.to_string_lossy().replace('\'', r"'\''"))
 }
 
+/// 从安装包或系统的临时位置打开时，路径过一会儿就失效，不能写进技能。
+fn settled(bin: &Path) -> Result<(), String> {
+    let shown = bin.to_string_lossy();
+    if shown.starts_with("/Volumes/") || shown.contains("/AppTranslocation/") {
+        return Err(crate::tr!(
+            "先把扫尾拖进“应用程序”文件夹，从那里打开，再来一次",
+            "Move Saowei to the Applications folder, open it from there, and try again"
+        ));
+    }
+    Ok(())
+}
+
+/// 把技能存到 `dir` 下的 saowei 文件夹，返回存好的文件。不覆盖别的技能。
+pub fn export(bin: &Path, dir: &Path) -> Result<std::path::PathBuf, String> {
+    settled(bin)?;
+    let folder = dir.join("saowei");
+    let to = folder.join("SKILL.md");
+    if std::fs::read_to_string(&to).is_ok_and(|old| !old.starts_with("---\nname: saowei\n"))
+        || std::fs::symlink_metadata(&to).is_ok_and(|m| !m.is_file())
+    {
+        return Err(crate::tr!(
+            "那里已经有一个同名的技能，没有覆盖",
+            "Another skill with this name is already there. It was not replaced"
+        ));
+    }
+    std::fs::create_dir_all(&folder)
+        .and_then(|()| std::fs::write(&to, skill(bin)))
+        .map_err(|e| crate::tr!("没导出成功：{e}", "Couldn't export: {e}"))?;
+    Ok(to)
+}
+
 /// 技能的全文，里面写着命令行程序现在的位置。
 pub fn skill(bin: &Path) -> String {
     pick(include_str!("../skill/zh.md"), include_str!("../skill/en.md")).replace("{bin}", &quoted(bin))
@@ -64,13 +95,7 @@ pub fn skill(bin: &Path) -> String {
 
 /// 复制给 Agent 的一段话。它照着做，就把技能装好了。
 pub fn install_text(bin: &Path) -> Result<String, String> {
-    let shown = bin.to_string_lossy();
-    if shown.starts_with("/Volumes/") || shown.contains("/AppTranslocation/") {
-        return Err(crate::tr!(
-            "先把扫尾拖进“应用程序”文件夹，从那里打开，再来复制",
-            "Move Saowei to the Applications folder and open it from there first"
-        ));
-    }
+    settled(bin)?;
     let bin = quoted(bin);
     Ok(crate::tr!(
         "请帮我安装“扫尾”技能，以后用它帮我看 Mac 上有什么能清理的。\n\n\
@@ -99,6 +124,18 @@ mod tests {
     #[test]
     fn quotes_in_the_path_stay_inside() {
         assert_eq!(quoted(Path::new("/a b/it's")), r"'/a b/it'\''s'");
+    }
+
+    #[test]
+    fn export_never_replaces_another_skill() {
+        let dir = tempfile::tempdir().unwrap();
+        let bin = Path::new("/Applications/扫尾.app/Contents/MacOS/saowei");
+        let to = export(bin, dir.path()).unwrap();
+        assert!(to.ends_with("saowei/SKILL.md"));
+        export(bin, dir.path()).unwrap();
+        std::fs::write(&to, "别的技能").unwrap();
+        assert!(export(bin, dir.path()).is_err());
+        assert_eq!(std::fs::read_to_string(&to).unwrap(), "别的技能");
     }
 
     #[test]

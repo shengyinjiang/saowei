@@ -12,7 +12,7 @@ Saowei answers three questions: what is taking up the space, what can be cleaned
 
 1. **Report only the space you will really get back.** Cloned files on APFS look as if they take up space, but deleting them frees nothing. Saowei reads the private size of each file, and counts hard links only once.
 2. **Leave anything in use alone.** If a program has it open, it changed recently, or its app is still running, it isn't cleaned. When Saowei can't tell, it assumes the item is in use.
-3. **Save your work first.** Temporary folders that hold reports, videos or documents aren't selected by default. You can copy those files to `~/Saowei Archive` before cleaning. Every copy is verified byte by byte, and if one fails, the folder isn't cleaned.
+3. **Save your work first.** Temporary folders that hold reports, videos, documents, design files or archives aren't selected by default. You can copy those files to `~/Saowei Archive` before cleaning. Every copy is verified byte by byte, and if one fails, the folder isn't cleaned.
 4. **Everything cleaned can be recovered, and everything touched is logged.** Cleaning doesn't delete right away. Items go to the holding area first, and one click puts them back. Every clean, put-back and delete is recorded in the cleaning log. If the log can't be written, nothing is touched.
 
 ## Levels

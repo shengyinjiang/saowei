@@ -8,6 +8,7 @@ pub mod fsx;
 pub mod history;
 pub mod i18n;
 pub mod inuse;
+pub mod keep;
 pub mod log;
 pub mod quarantine;
 pub mod rescue;

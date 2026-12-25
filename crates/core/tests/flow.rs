@@ -6,7 +6,7 @@ use saowei_core::inuse::InUse;
 use saowei_core::log::{self, Action};
 use saowei_core::rules::RuleSet;
 use saowei_core::scan::{self, Item, Report, Status};
-use saowei_core::{auto, fsx, history, quarantine};
+use saowei_core::{auto, fsx, history, keep, quarantine};
 use std::fs;
 use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
@@ -482,6 +482,73 @@ fn workspace_leftovers() {
     let s = lab.clean(&r, deps, false);
     assert!(matches!(s.lines[0].outcome, Outcome::Stashed), "{s:?}");
     assert!(repo.join("dist/index.html").exists() && !repo.join("node_modules").exists());
+}
+
+/// 一个闲置项目，里面有可以清的依赖。
+fn idle_project(lab: &Lab) -> PathBuf {
+    let repo = lab.env.home.join("work/site");
+    write(&repo.join("package.json"), "{}");
+    write(&repo.join("node_modules/x/i.js"), "x");
+    lab.home(
+        ".claude.json",
+        &format!(r#"{{"projects":{{"{}":{{}}}}}}"#, repo.display()),
+    );
+    repo
+}
+
+#[test]
+fn code_changed_after_scan_keeps_its_dependencies() {
+    let lab = Lab::new(60);
+    let repo = idle_project(&lab);
+    let r = lab.scan();
+    let deps = item(&r, &repo.join("node_modules"));
+    assert!(deps.preselect);
+    std::thread::sleep(std::time::Duration::from_millis(1100));
+    write(&repo.join("src/main.js"), "扫描之后写的");
+    let s = lab.clean(&r, deps, false);
+    assert!(matches!(s.lines[0].outcome, Outcome::Skipped(_)), "{s:?}");
+    assert!(repo.join("node_modules/x/i.js").exists());
+}
+
+#[test]
+fn kept_things_are_never_cleaned() {
+    let lab = Lab::new(60);
+    let repo = idle_project(&lab);
+    let deps = repo.join("node_modules");
+    let old = lab.scan();
+    assert!(item(&old, &deps).preselect);
+
+    // 设了整个项目：里面的也不清，用设之前的扫描结果也一样。
+    keep::set(&lab.env, &repo, true).unwrap();
+    let mut r = lab.scan();
+    assert!(item(&r, &deps).status == Status::Kept && !item(&r, &deps).preselect);
+    assert!(matches!(
+        lab.clean(&old, item(&old, &deps), false).lines[0].outcome,
+        Outcome::Skipped(_)
+    ));
+    assert!(deps.exists());
+
+    // 名单里的东西，包着它的目录也不能清。
+    keep::set(&lab.env, &repo, false).unwrap();
+    keep::set(&lab.env, &deps.join("x"), true).unwrap();
+    r.apply_keep(&keep::load(&lab.env));
+    assert_eq!(item(&r, &deps).status, Status::Kept);
+
+    // 取消后不用重新扫描就恢复原样。
+    keep::set(&lab.env, &deps.join("x"), false).unwrap();
+    r.apply_keep(&keep::load(&lab.env));
+    assert!(item(&r, &deps).preselect);
+
+    // 名单坏了，当作全都要留，也不去改它。
+    let file = lab.env.data_dir.join("别清.json");
+    fs::write(&file, "{坏的").unwrap();
+    assert_eq!(item(&lab.scan(), &deps).status, Status::Kept);
+    assert!(matches!(
+        lab.clean(&r, item(&r, &deps), false).lines[0].outcome,
+        Outcome::Skipped(_)
+    ));
+    assert!(keep::set(&lab.env, &repo, true).is_err());
+    assert_eq!(fs::read_to_string(&file).unwrap(), "{坏的");
 }
 
 #[test]

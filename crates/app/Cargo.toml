@@ -15,4 +15,6 @@ serde.workspace = true
 serde_json.workspace = true
 tao = "0.38"
 wry = "0.58"
+pollster = "0.4"
+rfd = { version = "0.15", default-features = false }
 muda = "0.22"

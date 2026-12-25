@@ -3,6 +3,7 @@
 use crate::env::Env;
 use crate::fsx::{self, Usage};
 use crate::inuse::InUse;
+use crate::keep::{self, KeepList};
 use crate::rescue::{self, Outcomes};
 use crate::rules::{self, Agent, Kind, Level, Rule, RuleSet};
 use crate::workspace::{self, Workspace};
@@ -31,6 +32,8 @@ pub enum Status {
     Protected(String),
     /// 只提示。
     Keep,
+    /// 你设了"以后别清"。
+    Kept,
 }
 
 impl Status {
@@ -47,6 +50,7 @@ impl Status {
             Status::NeedsQuit(app) => crate::tr!("退出 {app} 后可清", "Quit {app} first"),
             Status::Protected(why) => why.clone(),
             Status::Keep => crate::tr!("只提示", "Listed only"),
+            Status::Kept => crate::tr!("你设了以后别清", "You chose to never clean this"),
         }
     }
 }
@@ -64,6 +68,12 @@ pub struct Item {
     pub files: u64,
     pub newest: i64,
     pub status: Status,
+    /// 不看"以后别清"时的状态，取消后用它还原。
+    #[serde(skip)]
+    pub own_status: Status,
+    /// 所在的项目。
+    #[serde(skip)]
+    pub project: Option<PathBuf>,
     /// 默认是否勾选。
     pub preselect: bool,
     /// 在暂存区一直留着，不会到期自动删除。
@@ -90,6 +100,11 @@ pub struct Report {
     pub workspaces: Vec<Workspace>,
     /// 没查成哪些文件正在用，这时所有内容都不能清。
     pub inuse_unknown: bool,
+    /// 设了"以后别清"的位置。
+    pub kept: Vec<PathBuf>,
+    /// 扫描开始的真实时间。
+    #[serde(skip)]
+    pub started: i64,
 }
 
 impl Report {
@@ -111,34 +126,54 @@ impl Report {
     pub fn agent_of(&self, item: &Item) -> &str {
         &self.rule_of(item).agent
     }
+
+    /// 按"以后别清"的名单更新每一项，不用重新扫描。
+    pub fn apply_keep(&mut self, list: &KeepList) {
+        for item in &mut self.items {
+            item.status = if item.own_status != Status::Keep && item.all_paths().any(|p| list.covers(p)) {
+                Status::Kept
+            } else {
+                item.own_status.clone()
+            };
+            let safe = self.rules.iter().any(|r| r.id == item.rule && r.level == Level::Safe);
+            item.preselect = safe && item.status == Status::Ready;
+        }
+        self.kept.clone_from(&list.paths);
+    }
 }
 
 pub fn run(env: &Env, set: &RuleSet) -> Report {
     // 先量大小再查占用，这样占用情况更接近扫描结束的时刻。
+    let started = crate::env::unix_now();
     std::thread::scope(|s| {
         let inuse = s.spawn(InUse::snapshot);
         let measured = collect(env, set);
         let inuse = inuse.join().unwrap_or_else(|_| InUse::from_text("", "", ""));
-        judge(env, set, measured, &inuse)
+        judge(env, set, measured, &inuse, started)
     })
 }
 
 /// 用给定的占用情况扫描，测试用。
 pub fn run_with(env: &Env, set: &RuleSet, inuse: &InUse) -> Report {
-    judge(env, set, collect(env, set), inuse)
+    let started = crate::env::unix_now();
+    judge(env, set, collect(env, set), inuse, started)
 }
 
 struct Found {
     rule: usize,
     path: PathBuf,
     extra: Vec<PathBuf>,
+    project: Option<PathBuf>,
     usage: Usage,
     outcomes: Option<Outcomes>,
     blocker: Option<String>,
 }
 
+/// 第几条规则、路径、同名目录，以及所在的项目和它最近一次改动。
+type Job = (usize, PathBuf, Vec<PathBuf>, Option<(PathBuf, i64)>);
+
 fn collect(env: &Env, set: &RuleSet) -> (Vec<Found>, Vec<Workspace>) {
-    let mut jobs: Vec<(usize, PathBuf, Vec<PathBuf>, i64)> = Vec::new();
+    let mut jobs: Vec<Job> = Vec::new();
     let mut auto = Vec::new();
     for (i, rule) in set.rules.iter().enumerate() {
         for path in matches(env, rule) {
@@ -151,25 +186,31 @@ fn collect(env: &Env, set: &RuleSet) -> (Vec<Found>, Vec<Workspace>) {
             } else {
                 Vec::new()
             };
-            jobs.push((i, path, extra, 0));
+            jobs.push((i, path, extra, None));
         }
     }
     let (workspaces, left) = workspace::scan(env, set, &auto);
-    jobs.extend(left.into_iter().map(|l| (l.rule, l.path, Vec::new(), l.project_newest)));
+    jobs.extend(
+        left.into_iter()
+            .map(|l| (l.rule, l.path, Vec::new(), Some((l.project, l.project_newest)))),
+    );
     let next = AtomicUsize::new(0);
     let done = Mutex::new(Vec::with_capacity(jobs.len()));
     std::thread::scope(|s| {
         for _ in 0..4 {
             s.spawn(|| {
-                while let Some((i, path, extra, project_newest)) = jobs.get(next.fetch_add(1, Atomic::Relaxed)) {
+                while let Some((i, path, extra, project)) = jobs.get(next.fetch_add(1, Atomic::Relaxed)) {
                     let rule = &set.rules[*i];
                     let mut usage = fsx::measure(path);
                     extra.iter().for_each(|p| usage.add(fsx::measure(p)));
-                    usage.newest = usage.newest.max(*project_newest);
+                    if let Some((_, newest)) = project {
+                        usage.newest = usage.newest.max(*newest);
+                    }
                     let found = Found {
                         rule: *i,
                         path: path.clone(),
                         extra: extra.clone(),
+                        project: project.as_ref().map(|p| p.0.clone()),
                         usage,
                         outcomes: rule.rescue.then(|| rescue::find(path)).filter(|o| o.count > 0),
                         blocker: (rule.kind == Kind::Worktree).then(|| worktree::blocker(path)).flatten(),
@@ -189,7 +230,13 @@ fn collect(env: &Env, set: &RuleSet) -> (Vec<Found>, Vec<Workspace>) {
     (found, workspaces)
 }
 
-fn judge(env: &Env, set: &RuleSet, (found, workspaces): (Vec<Found>, Vec<Workspace>), inuse: &InUse) -> Report {
+fn judge(
+    env: &Env,
+    set: &RuleSet,
+    (found, workspaces): (Vec<Found>, Vec<Workspace>),
+    inuse: &InUse,
+    started: i64,
+) -> Report {
     let (disk_free, disk_total) = crate::env::disk_space(&env.home).unwrap_or((0, 0));
     let items = found
         .into_iter()
@@ -206,9 +253,11 @@ fn judge(env: &Env, set: &RuleSet, (found, workspaces): (Vec<Found>, Vec<Workspa
                 reclaim: f.usage.reclaim,
                 files: f.usage.files,
                 newest: f.usage.newest,
-                preselect: rule.level == Level::Safe && status == Status::Ready,
+                preselect: false,
                 quarantine: rule.kind != Kind::Worktree && (rule.level == Level::Confirm || f.outcomes.is_some()),
+                own_status: status.clone(),
                 status,
+                project: f.project,
                 outcomes: f.outcomes,
                 workspace: workspaces
                     .iter()
@@ -220,7 +269,7 @@ fn judge(env: &Env, set: &RuleSet, (found, workspaces): (Vec<Found>, Vec<Workspa
             }
         })
         .collect();
-    Report {
+    let mut report = Report {
         taken_at: env.now,
         disk_free,
         disk_total,
@@ -229,7 +278,11 @@ fn judge(env: &Env, set: &RuleSet, (found, workspaces): (Vec<Found>, Vec<Workspa
         items,
         workspaces,
         inuse_unknown: inuse.is_unknown(),
-    }
+        kept: Vec::new(),
+        started,
+    };
+    report.apply_keep(&keep::load(env));
+    report
 }
 
 fn status_of(env: &Env, rule: &Rule, f: &Found, inuse: &InUse) -> Status {

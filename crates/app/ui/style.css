@@ -72,7 +72,7 @@ h1 { font-size: 20px; font-weight: 600; letter-spacing: -.01em; }
 dd.row { display: flex; align-items: center; gap: 6px; }
 
 /* 文字留给路径 */
-.line { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto 58px 58px 28px; gap: 12px; align-items: center; min-height: 36px; }
+.line { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto 58px 58px 28px 28px; gap: 12px; align-items: center; min-height: 36px; }
 .line.short { grid-template-columns: 18px minmax(0, 1fr) 58px auto; } .line.batch { grid-template-columns: 18px 110px 1fr 58px; grid-auto-flow: column; grid-auto-columns: 28px; }
 .line .glyph { width: 15px; height: 15px; color: var(--soft); } .line.batch > .glyph:first-child { width: 18px; height: 18px; }
 .path { display: flex; min-width: 0; white-space: nowrap; -webkit-user-select: text; }
@@ -100,7 +100,6 @@ dialog::backdrop { background: rgb(0 0 0 / .22); }
 dialog h2 { font-size: 13px; font-weight: 700; margin-bottom: 12px; }
 /* 弹窗里的说明和勾选项共用两列：左边是名称或勾选框，右边是文字 */
 dialog { --name: 5.5em; } html[lang=en] dialog { --name: 9.5em; }
-dialog p + p { margin-top: 10px; }
 dialog dl { display: grid; grid-template-columns: var(--name) 1fr; gap: 8px 14px; }
 dialog dt { font-weight: 500; } dialog dd { color: var(--soft); }
 dialog label { display: grid; grid-template-columns: var(--name) 1fr; gap: 0 14px; margin-top: 12px; }
@@ -159,11 +158,13 @@ dialog[open] { animation: pop .18s ease-out; }
 .swap { display: inline-grid; } .swap > * { grid-area: 1 / 1; } .main .swap { justify-items: center; } .main .swap .danger { color: inherit; }
 .swap:not(.on) > :last-child, .swap.on > :first-child { visibility: hidden; }
 /* 能展开的一行：左边打勾，右边整行点开 */
-.row { display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: 6px; align-items: center; }
+.row { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; gap: 6px; align-items: center; }
 .fold { display: grid; grid-template-columns: auto minmax(0, 1fr) auto 58px 62px 14px; gap: 10px; align-items: center; min-height: 38px; padding: 0 8px; border-radius: 8px; text-align: left; }
 .fold:hover:not(:disabled) { background: var(--card); } .fold:disabled { cursor: default; }
 .fold > .glyph:first-child { width: 18px; height: 18px; } .fold > .glyph:last-child { width: 12px; height: 12px; color: var(--soft); }
 .fold .r { text-align: right; } .row.off .fold { color: var(--soft); }
+/* “以后别清”：没设时很淡，设了用强调色 */
+.line > .ib + .ib { margin-left: -8px; } .ib[aria-pressed=false] .glyph { opacity: .45; } .ib[aria-pressed=false]:hover .glyph { opacity: 1; } .ib.on, .line .ib.on .glyph { color: var(--blue); }
 .who .glyph { width: 15px; height: 15px; color: var(--soft); }
 .inside { margin-left: 7px; padding: 4px 0 6px 21px; border-left: 1px solid var(--line); }
 .inside .what { margin: 2px 0 8px 8px; font-size: 12px; } .inside > .items { border: 0; margin: 0; padding: 0 8px; }

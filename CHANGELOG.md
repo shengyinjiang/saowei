@@ -8,7 +8,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
-- Ask an agent: copy a message, paste it to Claude Code or Codex, and it installs the Saowei skill and suggests what to clean. New commands `saowei advise` (read-only list) and `saowei skill`.
+- Never clean this: click the shield on a project or an item, and neither you nor daily cleaning will touch it.
+- The Saowei menu has the version, the license, Export Skill, and Copy Skill Install Prompt.
+- Ask an agent: copy the prompt, paste it to Claude Code or Codex, and it installs the Saowei skill and suggests what to clean. New commands `saowei advise` (read-only list) and `saowei skill`.
 
 ### Changed
 
@@ -18,6 +20,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- Dependencies are no longer cleaned when the project's code changed after the scan.
+- Design files, archives, and images with a Chinese or descriptive name now count as your work, so their folder is not selected by default.
 - The confirmation window keeps its size when "delete right away" is checked, and its text is shorter.
 - Lingma shows its own logo instead of a generic code icon.
 

@@ -54,13 +54,14 @@ const bytes = (i) => i.bytes;
 const ruleOf = (i) => state.rules.get(i.rule);
 const statusText = (s) => ({
   ready: L('可以清', 'Can be cleaned'), has_outcome: L('里面有成果', 'Holds your work'), recent: L('最近还在用', 'Used recently'),
-  in_use: L('有程序在用', 'In use by a program'), needs_quit: L(`退出 ${s.text} 后可清`, `Quit ${s.text} first`), protected: s.text, keep: L('只提示', 'Listed only'),
+  in_use: L('有程序在用', 'In use by a program'), needs_quit: L(`退出 ${s.text} 后可清`, `Quit ${s.text} first`), protected: s.text, keep: L('只提示', 'Listed only'), kept: L('你设了以后别清', 'You chose to never clean this'),
 })[s.kind];
 
 window.saowei = {
   receive(m) {
     if (m.type === 'report') {
       const fresh = m.growth !== undefined;
+      const were = new Set((state.report?.items || []).filter((i) => i.status.kind === 'kept').map((i) => i.id));
       state.report = m.data;
       state.rules = new Map(m.data.rules.map((r) => [r.id, r]));
       state.demo = m.demo;
@@ -70,7 +71,9 @@ window.saowei = {
         state.count = true;
         state.picked = new Set(m.data.items.filter((i) => i.preselect).map((i) => i.id));
       }
-      const alive = new Set(m.data.items.map((i) => i.id));
+      // 取消“以后别清”的，恢复成默认的勾选。
+      m.data.items.filter((i) => were.has(i.id) && i.preselect).forEach((i) => state.picked.add(i.id));
+      const alive = new Set(m.data.items.filter(cleanable).map((i) => i.id));
       state.picked = new Set([...state.picked].filter((id) => alive.has(id)));
       state.busy = false;
       render();
@@ -86,6 +89,8 @@ window.saowei = {
       applyLang();
       // 不能清的原因是内核按当时的语言写的，换语言后重新扫一遍。
       scan();
+    } else if (m.type === 'toast') {
+      toast(m.text);
     } else if (m.type === 'cleaned') {
       showResult(m.data);
     } else if (m.type === 'disk') {
@@ -166,7 +171,7 @@ const RULE_ICON = [
   [/deps/, 'boxes'], [/test|playwright/, 'camera'], [/build/, 'hammer'], [/untracked/, 'folder-x'], [/data/, 'message-square'], [/runtime|vm|model/, 'cpu'],
 ];
 const ruleIcon = (r) => (r.id === 'codex-session' ? 'message-square' : (RULE_ICON.find(([re]) => re.test(r.id)) || [0, 'folder'])[1]);
-const STATUS_ICON = { has_outcome: 'star', recent: 'clock', in_use: 'activity', needs_quit: 'power', protected: 'lock', keep: 'lock' };
+const STATUS_ICON = { has_outcome: 'star', recent: 'clock', in_use: 'activity', needs_quit: 'power', protected: 'lock', keep: 'lock', kept: 'shield-check' };
 
 
 /* ── 框架：左边选，右边看 ── */
@@ -264,16 +269,7 @@ function home() {
       el('button', {
         className: 'ib toggle', 'aria-pressed': String(on), 'aria-label': daily, 'aria-disabled': String(!allowed && !on), 'data-tip': dailyTip,
         onclick: () => (allowed || on ? send({ cmd: 'auto', on: !on }) : toast(L('先手动清理一次，确认没有误删，再打开自动清理', 'Clean once by hand first and check nothing was removed by mistake. Then you can turn this on.'))),
-      }, glyph('timer')), button('robot', L('让 Agent 帮你看\n复制一段话，粘贴给它就行', 'Ask an agent\nCopy a message and paste it to your agent'), askAgent)));
-}
-/** 复制一段话给 Agent，它会自己装好技能，看完给建议。 */
-function askAgent() {
-  dialog(el('h2', {}, L('让 Agent 帮你看有什么能清', 'Ask an agent what to clean')),
-    el('p', {}, L('复制一段话，粘贴给 Claude Code 或 Codex。它会装好扫尾的技能，看完给你建议。', 'Copy a message and paste it to Claude Code or Codex. It installs the Saowei skill, takes a look and tells you what it suggests.')),
-    el('p', { className: 'soft' }, L('它只给建议，清理还是你自己点。它会读到文件夹名称，这些会发给它背后的 AI 服务。', 'It only suggests. You still do the cleaning. It reads folder names, which go to the AI service behind it.')),
-    el('div', { className: 'buttons' },
-      el('button', { className: 'plain', onclick: close }, L('取消', 'Cancel')),
-      el('button', { className: 'main', onclick: () => { close(); send({ cmd: 'skill' }); } }, L('复制', 'Copy'))));
+      }, glyph('timer'))));
 }
 /** 选语言。三个选项用各自的语言写，不管现在是什么语言都认得出。 */
 function chooseLang() {
@@ -355,7 +351,7 @@ function hint(list) {
  * 能展开的一行。左边打勾是清理，右边整行都是展开按钮。
  * 不能清的没有勾选框，颜色变淡，右边的小图标说明原因。
  */
-function branch(key, { list, icon: lead, title, total, marks = [], date, tip, note, body }) {
+function branch(key, { list, guard, icon: lead, title, total, marks = [], date, tip, note, body }) {
   const open = state.listed.get(key);
   const good = list.filter(cleanable);
   const can = sum(good, free);
@@ -371,8 +367,18 @@ function branch(key, { list, icon: lead, title, total, marks = [], date, tip, no
       }, lead || el('span'), typeof title === 'string' ? el('span', tip ? { 'data-tip': tip } : {}, title) : title,
       el('span', { className: 'who' }, ...marks), el('span', { className: 'soft r' }, date || ''),
       el('span', { className: 'r', 'data-tip': amount }, good.length ? el('b', { className: 'can' }, size(can)) : el('span', { className: 'soft' }, size(total))),
-      empty ? el('span') : glyph(open ? 'chevron-down' : 'chevron-right'))),
+      empty ? el('span') : glyph(open ? 'chevron-down' : 'chevron-right')), guard || null),
     open && !empty ? el('div', { className: `inside${state.fresh === key ? ' fresh' : ''}` }, note ? el('p', { className: 'what' }, note) : null, ...[body ? body() : itemList(key, list)].flat()) : null);
+}
+/** “以后别清”的开关。id 是条目编号或工作目录的路径。 */
+function shield(id, path) {
+  const on = state.report.kept.includes(path);
+  const above = !on && state.report.kept.some((k) => path.startsWith(`${k}/`));
+  const tip = above ? L('所在的目录设了以后别清', 'Its folder is set to never be cleaned')
+    : on ? L('已设为以后别清\n点一下取消', 'Never cleaned\nClick to undo') : L('以后别清\n手动和自动清理都不会动它', 'Never clean this\nNeither you nor daily cleaning will touch it');
+  const b = button('shield-check', tip, () => (above ? toast(tip) : send({ cmd: 'keep', id, on: !on })), on || above ? 'on' : '');
+  b.setAttribute('aria-pressed', String(on || above));
+  return b;
 }
 /** 一类内容。 */
 function ruleRow({ rule, list }) {
@@ -427,9 +433,10 @@ function itemRow(i, root) {
   return el('div', { className: 'line' },
     cleanable(i) ? check([i], L(`清理 ${i.shown}`, `Clean ${i.shown}`)) : el('span'),
     pathText(i.shown, root),
-    el('span', { className: 'who' }, root ? glyph(ruleIcon(rule), `${nameOf(rule)}\n${describe(rule)}`) : null, s ? glyph(s, statusText(i.status) + found) : null),
+    el('span', { className: 'who' }, root ? glyph(ruleIcon(rule), `${nameOf(rule)}\n${describe(rule)}`) : null, s && i.status.kind !== 'kept' ? glyph(s, statusText(i.status) + found) : null),
     el('span', { className: 'soft r', 'data-tip': L('多久没动', 'Last changed') }, days(i.newest)),
     el('span', shared ? { className: 'r', 'data-tip': shared } : { className: 'r' }, size(shownSize(i))),
+    ruleOf(i).level === 'keep' ? el('span') : shield(i.id, i.path),
     button('folder-open', L('在访达中显示', 'Show in Finder'), () => send({ cmd: 'reveal', id: i.id })));
 }
 
@@ -446,7 +453,7 @@ function spaceRows(spaces, found, page) {
     const id = `space-${w.path}`;
     const marks = w.agents.map((a) => icon(a, agentName(a)));
     if (w.auto) marks.unshift(glyph('folder-clock', L('自动建的工作区\n为某次对话临时建的', 'Auto-created workspace\nMade for a single conversation')));
-    return branch(id, { list, title: pathText(w.shown), total: w.bytes, marks, date: w.newest ? days(w.newest) : '', body: list.length ? () => itemList(id, list, w.shown) : null });
+    return branch(id, { list, guard: shield(w.path, w.path), title: pathText(w.shown), total: w.bytes, marks, date: w.newest ? days(w.newest) : '', body: list.length ? () => itemList(id, list, w.shown) : null });
   });
   if (rows.length > n) out.push(more(key, n, rows.length - n));
   return out;
