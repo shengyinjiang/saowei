@@ -8,6 +8,8 @@ version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
 target=${CARGO_TARGET_DIR:-target}
 work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
 export MACOSX_DEPLOYMENT_TARGET=14.0
+# "关于"窗口里的发布日期：最近一次提交的日期
+export SAOWEI_RELEASED=$(git log -1 --format=%cs 2>/dev/null || date +%F)
 if [ "${UNIVERSAL:-}" = 1 ]; then
   bin="$work/bin"; mkdir "$bin"
   for t in aarch64-apple-darwin x86_64-apple-darwin; do cargo build --release --target "$t"; done

@@ -1,7 +1,7 @@
 //! 扫尾桌面应用：系统自带的网页视图显示界面，内核负责全部文件操作。
 //! 界面只能传条目编号，不能传路径；路径只从最近一次扫描结果里取。
 
-use muda::{Menu, PredefinedMenuItem, Submenu};
+use muda::{AboutMetadata, Menu, PredefinedMenuItem, Submenu};
 use saowei_core::clean::{self, Options, Outcome};
 use saowei_core::i18n::pick;
 use saowei_core::rules::RuleSet;
@@ -146,11 +146,36 @@ fn stdio() {
     }
 }
 
+/// "关于"窗口：图标、名称、版本、发布日期。
+fn about() -> AboutMetadata {
+    let mut lines = Vec::new();
+    // 发布日期由打包脚本传进来，形如 2026-12-25。自己编译时没有，就不显示。
+    if let Some([y, m, d]) = option_env!("SAOWEI_RELEASED")
+        .map(|s| s.split('-').collect::<Vec<_>>())
+        .as_deref()
+    {
+        let (m, d) = (m.trim_start_matches('0'), d.trim_start_matches('0'));
+        lines.push(saowei_core::tr!(
+            "发布于 {y}年{m}月{d}日",
+            "Released {y}-{m:0>2}-{d:0>2}"
+        ));
+    }
+    lines.push("© 2026 shengyinjiang".to_owned());
+    AboutMetadata {
+        name: Some(pick("扫尾", "Saowei").into()),
+        version: Some(env!("CARGO_PKG_VERSION").into()),
+        // 留空，不然版本号后面会再括一遍同样的数字
+        short_version: Some(String::new()),
+        copyright: Some(lines.join("\n")),
+        ..Default::default()
+    }
+}
+
 fn build_menu() -> Menu {
     let menu = Menu::new();
     let app = Submenu::new(pick("扫尾", "Saowei"), true);
     let _ = app.append_items(&[
-        &PredefinedMenuItem::about(Some(pick("关于扫尾", "About Saowei")), None),
+        &PredefinedMenuItem::about(Some(pick("关于扫尾", "About Saowei")), Some(about())),
         &PredefinedMenuItem::separator(),
         &PredefinedMenuItem::hide(Some(pick("隐藏扫尾", "Hide Saowei"))),
         &PredefinedMenuItem::hide_others(Some(pick("隐藏其他", "Hide Others"))),

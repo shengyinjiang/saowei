@@ -24,5 +24,6 @@ The first version.
 - Command-line tool `saowei` with `scan`, `clean`, `stash`, `log`, `auto`, `growth`, `rules` and `lang`.
 - Simplified Chinese and English throughout. Follows the system language, or can be set in the app or with `saowei lang`.
 - `scripts/demo-data.sh`, which creates made-up data for trying Saowei without touching real files.
+- About window with the version and release date.
 - Installer: a `.dmg` for Apple silicon and Intel Macs, built and published to Releases when a version tag is pushed.
 - MIT License and contributor documents.
