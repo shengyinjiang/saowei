@@ -67,7 +67,7 @@ pub fn find(root: &Path) -> Outcomes {
 pub fn save(root: &Path, files: &[PathBuf], dest: &Path) -> Result<usize, String> {
     let base = if root.is_file() { root.parent().unwrap_or(root) } else { root };
     for src in files {
-        let rel = src.strip_prefix(base).map_err(|_| crate::tr!("成果不在目录里", "The file isn't inside the folder").to_owned())?;
+        let rel = src.strip_prefix(base).map_err(|_| crate::tr!("成果不在目录里", "The file isn't inside the folder"))?;
         let to = dest.join(rel);
         let step = || -> std::io::Result<bool> {
             fs::create_dir_all(to.parent().unwrap_or(dest))?;

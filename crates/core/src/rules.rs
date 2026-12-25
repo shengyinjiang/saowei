@@ -156,7 +156,7 @@ impl Rule {
 
     pub fn condition(&self) -> String {
         if self.level == Level::Keep {
-            return crate::tr!("不清", "never cleaned").into();
+            return crate::tr!("不清", "never cleaned");
         }
         let mut c = Vec::new();
         if self.idle_hours >= 48 {
@@ -169,18 +169,18 @@ impl Rule {
             c.push(crate::tr!("退出 {}", "{} is closed", app.trim_end_matches(".app")));
         }
         if self.keep_link.is_some() {
-            c.push(crate::tr!("不是正在用的版本", "not the version in use").into());
+            c.push(crate::tr!("不是正在用的版本", "not the version in use"));
         }
         if self.keep_newest > 0 {
-            c.push(crate::tr!("不是最新的版本", "not the newest version").into());
+            c.push(crate::tr!("不是最新的版本", "not the newest version"));
         }
         if self.kind == Kind::Worktree {
-            c.push(crate::tr!("没有未提交改动和独有文件", "no uncommitted changes or files that exist only here").into());
+            c.push(crate::tr!("没有未提交改动和独有文件", "no uncommitted changes or files that exist only here"));
         }
         if self.rescue {
-            c.push(crate::tr!("有成果时改为要你看", "moved to Review if it holds your work").into());
+            c.push(crate::tr!("有成果时改为要你看", "moved to Review if it holds your work"));
         }
-        c.push(crate::tr!("没有程序在用", "no program is using it").into());
+        c.push(crate::tr!("没有程序在用", "no program is using it"));
         c.join(pick("，", ", "))
     }
 }

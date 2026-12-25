@@ -85,10 +85,10 @@ pub fn blocker(wt: &Path) -> Option<String> {
     let gitdir = PathBuf::from(link.trim().strip_prefix("gitdir: ").unwrap_or_default());
     let gitdir = if gitdir.is_absolute() { gitdir } else { wt.join(gitdir) };
     if !gitdir.is_dir() {
-        return Some(crate::tr!("原来的仓库挪了位置，Git 认不出它", "Its repository has moved, so Git no longer knows it").into());
+        return Some(crate::tr!("原来的仓库挪了位置，Git 认不出它", "Its repository has moved, so Git no longer knows it"));
     }
     if gitdir.join("locked").exists() {
-        return Some(crate::tr!("被锁定，可能有会话在用", "Locked. A session may be using it").into());
+        return Some(crate::tr!("被锁定，可能有会话在用", "Locked. A session may be using it"));
     }
     let status = match git(wt, &["status", "--porcelain", "--ignored"]) {
         Ok(s) => s,
@@ -109,7 +109,7 @@ pub fn blocker(wt: &Path) -> Option<String> {
     }
     match git(wt, &["branch", "--all", "--contains", "HEAD", "--format=%(refname)"]) {
         Ok(b) if b.lines().any(|l| l.starts_with("refs/")) => None,
-        _ => Some(crate::tr!("有提交不在任何分支上", "Has commits that are on no branch").into()),
+        _ => Some(crate::tr!("有提交不在任何分支上", "Has commits that are on no branch")),
     }
 }
 

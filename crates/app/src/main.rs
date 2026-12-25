@@ -181,7 +181,7 @@ impl Worker {
             }
             Request::Clean { ids, rescue, now } => {
                 let Some(report) = &mut self.report else {
-                    return vec![error(saowei_core::tr!("请先扫描", "Scan first").into())];
+                    return vec![error(saowei_core::tr!("请先扫描", "Scan first"))];
                 };
                 let _lock = match auto::lock(&env) {
                     Ok(l) => l,
@@ -207,12 +207,12 @@ impl Worker {
             Request::Auto { on } => {
                 let done = match program() {
                     Some(p) if on => auto::enable(&env, &p),
-                    None if on => Err(saowei_core::tr!("找不到命令行程序，请用打包好的扫尾打开", "Can't find the command-line tool. Open the packaged Saowei app instead.").into()),
+                    None if on => Err(saowei_core::tr!("找不到命令行程序，请用打包好的扫尾打开", "Can't find the command-line tool. Open the packaged Saowei app instead.")),
                     _ => auto::disable(&env),
                 };
                 let last = match done {
-                    Ok(()) if on => notice(saowei_core::tr!("已打开，每天 12:30 自动清理", "On. Cleans every day at 12:30").into()),
-                    Ok(()) => notice(saowei_core::tr!("已关闭自动清理", "Daily cleaning is off").into()),
+                    Ok(()) if on => notice(saowei_core::tr!("已打开，每天 12:30 自动清理", "On. Cleans every day at 12:30")),
+                    Ok(()) => notice(saowei_core::tr!("已关闭自动清理", "Daily cleaning is off")),
                     Err(e) => error(e),
                 };
                 vec![stash(&env, &self.set), last]

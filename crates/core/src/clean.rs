@@ -91,12 +91,12 @@ fn recheck(env: &Env, rule: &Rule, item: &Item, inuse: &InUse) -> Result<(), Str
     for p in item.all_paths() {
         safety::check(env, rule, p)?;
         if inuse.uses(p) {
-            return Err(crate::tr!("有程序在用", "In use by a program").into());
+            return Err(crate::tr!("有程序在用", "In use by a program"));
         }
         newest = newest.max(fsx::measure(p).newest);
     }
     if newest > item.newest || scan::is_recent(env, rule, newest) {
-        return Err(crate::tr!("扫描之后又有改动", "Changed since the scan").into());
+        return Err(crate::tr!("扫描之后又有改动", "Changed since the scan"));
     }
     Ok(())
 }

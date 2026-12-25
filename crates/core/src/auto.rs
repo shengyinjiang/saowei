@@ -44,7 +44,7 @@ pub fn run(env: &Env, set: &RuleSet) -> Result<Outcome, String> {
 pub fn lock(env: &Env) -> Result<fs::File, String> {
     fs::create_dir_all(&env.data_dir).map_err(|e| crate::tr!("建不了数据目录：{e}", "Can't create the data folder: {e}"))?;
     let f = fs::File::create(env.data_dir.join("运行中.lock")).map_err(|e| format!("锁文件打不开：{e}"))?;
-    f.try_lock().map_err(|_| crate::tr!("扫尾正在另一处清理，等它做完再试", "Saowei is cleaning somewhere else. Try again when it finishes.").to_owned())?;
+    f.try_lock().map_err(|_| crate::tr!("扫尾正在另一处清理，等它做完再试", "Saowei is cleaning somewhere else. Try again when it finishes."))?;
     Ok(f)
 }
 
@@ -72,10 +72,10 @@ pub fn enabled(env: &Env, program: &Path) -> bool {
 
 pub fn enable(env: &Env, program: &Path) -> Result<(), String> {
     if !allowed(env) {
-        return Err(crate::tr!("请先手动清理一次，确认没有误删，再打开自动清理", "Clean once by hand first and check nothing was removed by mistake. Then you can turn on daily cleaning.").into());
+        return Err(crate::tr!("请先手动清理一次，确认没有误删，再打开自动清理", "Clean once by hand first and check nothing was removed by mistake. Then you can turn on daily cleaning."));
     }
     if !program.is_file() {
-        return Err(crate::tr!("找不到命令行程序，请用打包好的扫尾打开", "Can't find the command-line tool. Open the packaged Saowei app instead.").into());
+        return Err(crate::tr!("找不到命令行程序，请用打包好的扫尾打开", "Can't find the command-line tool. Open the packaged Saowei app instead."));
     }
     let path = plist_path(env);
     let _ = launchctl(&["bootout", &format!("{}/{}", domain(), label())]);
