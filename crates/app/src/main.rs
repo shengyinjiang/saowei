@@ -88,7 +88,7 @@ fn main() {
     let webview = WebViewBuilder::new()
         .with_html(page())
         .with_transparent(vibrant)
-        .with_initialization_script(&format!(
+        .with_initialization_script(format!(
             "window.LANG = '{}'; window.LANG_CHOICE = '{}'; {}",
             pick("zh", "en"),
             saowei_core::i18n::choice(),

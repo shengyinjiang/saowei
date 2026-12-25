@@ -144,7 +144,7 @@ fn safe_items_wait_three_days_and_everything_is_logged() {
     assert!(freed > 0 && errors.is_empty());
     let left = quarantine::list(&lab.env);
     assert_eq!(left.len(), 1);
-    assert_eq!(left[0].from, [image.clone()]);
+    assert_eq!(left[0].from, std::slice::from_ref(&image));
     lab.env.now += 400 * 86400;
     quarantine::purge_expired(&lab.env);
     quarantine::restore(&lab.env, &left[0].id).unwrap();

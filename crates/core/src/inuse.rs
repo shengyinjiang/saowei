@@ -164,7 +164,7 @@ fn open_paths() -> Option<BTreeSet<String>> {
         }
         // SAFETY: 同上。
         let got = unsafe { libc::proc_pidinfo(pid, LIST_FDS, 0, fds.as_mut_ptr().cast(), fds.len() as i32) };
-        for e in fds[..got.max(0) as usize].chunks_exact(8) {
+        for e in fds[..got.max(0) as usize].as_chunks::<8>().0 {
             let word = |i: usize| u32::from_ne_bytes([e[i], e[i + 1], e[i + 2], e[i + 3]]);
             if word(4) != FD_IS_FILE {
                 continue;
