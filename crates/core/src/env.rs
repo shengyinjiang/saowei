@@ -71,6 +71,15 @@ impl Env {
     }
 }
 
+/// 扫尾存放自己数据的目录。
+pub fn data_dir() -> Option<PathBuf> {
+    let home = match std::env::var_os("SAOWEI_ROOT") {
+        Some(root) => std::fs::canonicalize(root).ok()?.join("home"),
+        None => std::env::var_os("HOME").map(PathBuf::from).filter(|p| p.is_absolute())?,
+    };
+    Some(home.join("Library/Application Support/Saowei"))
+}
+
 pub fn uid() -> u32 {
     // SAFETY: getuid 没有前置条件，也不会失败。
     unsafe { libc::getuid() }

@@ -2,11 +2,15 @@ const $ = (id) => document.getElementById(id);
 const send = (m) => window.ipc.postMessage(JSON.stringify(m));
 
 /* ── 语言：简体中文和英文，由程序按系统语言定好 ── */
-const EN = window.LANG === 'en';
+let EN = window.LANG === 'en';
+let CHOICE = window.LANG_CHOICE || 'system';
 const L = (zh, en) => (EN ? en : zh);
 const nameOf = (x) => (EN ? x.name_en : x.name);
-document.documentElement.lang = EN ? 'en' : 'zh-CN';
-document.title = L('扫尾', 'Saowei');
+function applyLang() {
+  document.documentElement.lang = EN ? 'en' : 'zh-CN';
+  document.title = L('扫尾', 'Saowei');
+}
+applyLang();
 
 /** 建一个元素。文字一律走 textContent，文件名里有什么都不会被当成网页代码。 */
 function el(tag, props, ...kids) {
@@ -35,7 +39,11 @@ function days(ts) {
 }
 const items = (n) => L(`${n} 项`, n === 1 ? '1 item' : `${n} items`);
 
-const LEVEL = { safe: L('放心清', 'Safe'), confirm: L('要你看', 'Review'), keep: L('只提示', 'Listed only') };
+const LEVEL = {
+  get safe() { return L('放心清', 'Safe'); },
+  get confirm() { return L('要你看', 'Review'); },
+  get keep() { return L('只提示', 'Listed only'); },
+};
 const state = { report: null, growth: null, icons: {}, stash: [], log: [], auto: { on: false, allowed: false }, picked: new Set(), listed: new Map(), tile: null, busy: true, view: 'home' };
 
 const describe = (r) => (EN ? `${r.why_en}${r.level === 'keep' ? ' ' : ' After cleaning: '}${r.effect_en}` : `${r.why}${r.level === 'keep' ? '' : '清掉后：'}${r.effect}`);
@@ -72,6 +80,12 @@ window.saowei = {
       state.auto = m.auto;
       state.now = m.now;
       if (state.report) render();
+    } else if (m.type === 'lang') {
+      EN = m.lang === 'en';
+      CHOICE = m.choice;
+      applyLang();
+      // 不能清的原因是内核按当时的语言写的，换语言后重新扫一遍。
+      scan();
     } else if (m.type === 'cleaned') {
       showResult(m.data);
     } else if (m.type === 'disk') {
@@ -153,7 +167,7 @@ const RULE_ICON = [
 ];
 const ruleIcon = (r) => (r.id === 'codex-session' ? 'message-square' : (RULE_ICON.find(([re]) => re.test(r.id)) || [0, 'folder'])[1]);
 const STATUS_ICON = { has_outcome: 'star', recent: 'clock', in_use: 'activity', needs_quit: 'power', protected: 'lock', keep: 'lock' };
-const CHECK_HINT = L('勾选的会被清理', 'Checked items will be cleaned');
+
 
 /* ── 框架：左边选，右边看 ── */
 const itemsOf = (agent) => state.report.items.filter((i) => ruleOf(i).agent === agent);
@@ -247,11 +261,18 @@ function home() {
     }, glyph('brush-cleaning')),
     el('div', { className: 'meter', tabIndex: 0, 'data-tip': `${L(`磁盘可用 ${size(r.disk_free)}`, `${size(r.disk_free)} free`)}\n${L(`共 ${size(r.disk_total)}，蓝色是可以放心清的部分`, `of ${size(r.disk_total)}. Blue is what's safe to clean`)}` }, bar(Math.max(0, used - safe)), bar(safe)),
     el('div', { className: 'chips' }, ...chips),
-    el('div', { className: 'tools' }, button('refresh-cw', L('重新扫描', 'Scan again'), scan),
+    el('div', { className: 'tools' }, button('refresh-cw', L('重新扫描', 'Scan again'), scan), button('translate', '语言\nLanguage', chooseLang),
       el('button', {
         className: 'ib toggle', 'aria-pressed': String(on), 'aria-label': daily, 'aria-disabled': String(!allowed && !on), 'data-tip': dailyTip,
         onclick: () => (allowed || on ? send({ cmd: 'auto', on: !on }) : toast(L('先手动清理一次，确认没有误删，再打开自动清理', 'Clean once by hand first and check nothing was removed by mistake. Then you can turn this on.'))),
       }, glyph('timer'))));
+}
+/** 选语言。三个选项用各自的语言写，不管现在是什么语言都认得出。 */
+function chooseLang() {
+  const row = (value, text) => el('button', { className: 'choice', 'aria-pressed': String(CHOICE === value), onclick: () => { close(); if (CHOICE !== value) send({ cmd: 'lang', value }); } },
+    el('span', {}, text), CHOICE === value ? glyph('check') : null);
+  dialog(el('h2', {}, '语言 Language'), row('system', L('跟随系统', 'Follow macOS')), row('zh', '简体中文'), row('en', 'English'),
+    el('div', { className: 'buttons' }, el('button', { className: 'plain', onclick: close }, L('取消', 'Cancel'))));
 }
 /** 扫描完，数字从 0 滚到实际大小。 */
 function countUp(node, to) {
@@ -336,7 +357,7 @@ function check(list, label) {
 function hint(list, text) {
   const good = list.filter(cleanable);
   if (!good.length) return el('label', { className: 'hint' }, el('span'), text || L('现在没有能清的', 'Nothing can be cleaned right now'));
-  return el('label', { className: 'hint' }, check(good, L('全选', 'Select all')), CHECK_HINT,
+  return el('label', { className: 'hint' }, check(good, L('全选', 'Select all')), L('勾选的会被清理', 'Checked items will be cleaned'),
     el('span', { className: 'gap' }), L(`已选 ${size(sum(good.filter((i) => state.picked.has(i.id)), free))}`, `${size(sum(good.filter((i) => state.picked.has(i.id)), free))} selected`));
 }
 function ruleList({ rule, items: list }) {

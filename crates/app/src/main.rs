@@ -29,6 +29,7 @@ enum Request {
     Purge { ids: Vec<String> },
     Reveal { id: String },
     Auto { on: bool },
+    Lang { value: String },
     Drag,
 }
 
@@ -80,8 +81,9 @@ fn main() {
         .with_html(page())
         .with_transparent(vibrant)
         .with_initialization_script(&format!(
-            "window.LANG = '{}'; {}",
+            "window.LANG = '{}'; window.LANG_CHOICE = '{}'; {}",
             pick("zh", "en"),
+            saowei_core::i18n::choice(),
             if vibrant { "document.documentElement.classList.add('vibrant');" } else { "" }
         ))
         .with_ipc_handler(move |msg| {
@@ -203,6 +205,10 @@ impl Worker {
                 ]
             }
             Request::Stash => vec![stash(&env, &self.set)],
+            Request::Lang { value } => match saowei_core::i18n::set_choice(&value) {
+                Ok(()) => vec![json!({"type": "lang", "lang": pick("zh", "en"), "choice": value})],
+                Err(e) => vec![error(e)],
+            },
             Request::Drag => vec![],
             Request::Auto { on } => {
                 let done = match program() {

@@ -44,6 +44,8 @@ aside { width: 72px; flex: none; background: var(--side); display: flex; flex-di
 nav { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; padding: 0 0 14px; display: flex; flex-direction: column; align-items: center; gap: 4px; }
 nav::-webkit-scrollbar { display: none; }
 nav button { width: 40px; height: 34px; border-radius: 8px; display: grid; place-items: center; color: light-dark(rgb(0 0 0 / .62), rgb(255 255 255 / .7)); flex: none; }
+/* Agent 多到要滚动时，底边渐隐，看得出下面还有 */
+#side { -webkit-mask-image: linear-gradient(#000 calc(100% - 22px), transparent); mask-image: linear-gradient(#000 calc(100% - 22px), transparent); padding-bottom: 22px; }
 #side2 { flex: none; overflow: visible; padding: 8px 0 12px; }
 nav button:hover { color: var(--ink); } nav button[aria-current=page] { background: var(--pick); color: var(--ink); }
 nav hr { width: 22px; border: 0; border-top: 1px solid var(--line); margin: 6px 0; flex: none; }
@@ -160,4 +162,6 @@ dialog[open] { animation: pop .18s ease-out; } dialog::backdrop { animation: fad
 .done path { stroke-dasharray: 34; stroke-dashoffset: 34; animation: draw .3s ease-out .4s forwards; }
 @keyframes draw { to { stroke-dashoffset: 0; } }
 #tip { transition: opacity .12s; }
+.choice { display: flex; align-items: center; justify-content: space-between; width: 100%; padding: 8px 10px; border-radius: 7px; }
+.choice:hover { background: var(--pick); } .choice .glyph { color: var(--blue); width: 16px; height: 16px; }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }

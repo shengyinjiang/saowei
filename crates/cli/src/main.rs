@@ -26,8 +26,7 @@ const HELP_ZH: &str = "扫尾：清理 AI Agent 留在 Mac 上的垃圾数据
   saowei auto                         定时任务用：删除到期内容，再清一遍\"放心清\"
   saowei growth                       和一天前比，各 Agent 多用了多少
   saowei rules [--md]                 列出全部清理规则
-
-语言跟随系统，也可以指定：SAOWEI_LANG=zh 或 en
+  saowei lang [system|zh|en]          查看或设置语言。system 是跟随系统
 ";
 
 const HELP_EN: &str = "Saowei: clean up what AI agents leave behind on your Mac
@@ -47,8 +46,7 @@ Usage:
   saowei auto                         For the schedule: delete expired items, then clean Safe items
   saowei growth                       What each agent added since a day ago
   saowei rules [--md]                 List every cleaning rule
-
-The language follows macOS. To choose one: SAOWEI_LANG=zh or en
+  saowei lang [system|zh|en]          Show or set the language. system follows macOS
 ";
 
 fn help() -> &'static str {
@@ -179,6 +177,13 @@ fn run(args: &[String]) -> Result<(), String> {
                 }
             }
         }
+        "lang" => match parse(rest, &[])?.rest.first() {
+            None => println!("{}", i18n::choice()),
+            Some(lang) => {
+                i18n::set_choice(lang)?;
+                println!("{}", tr!("语言已设为：{lang}", "Language set to: {lang}"));
+            }
+        },
         "rules" => {
             let f = parse(rest, &["--md"])?;
             if f.has("--md") {
