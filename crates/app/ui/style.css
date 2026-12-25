@@ -100,6 +100,8 @@ dialog::backdrop { background: rgb(0 0 0 / .22); }
 dialog h2 { font-size: 13px; font-weight: 700; margin-bottom: 12px; }
 /* 弹窗里的说明和勾选项共用两列：左边是名称或勾选框，右边是文字 */
 dialog { --name: 5.5em; } html[lang=en] dialog { --name: 9.5em; }
+.chip.warn { color: light-dark(#a15c00, #ffb340); } .chip.warn:hover { text-decoration: underline; }
+dialog .places { list-style: none; padding: 0; margin: 0 0 12px; max-height: 200px; overflow-y: auto; } dialog .places li { display: flex; gap: 8px; align-items: center; min-height: 26px; } dialog .places .glyph { width: 15px; height: 15px; flex: none; color: var(--soft); } dialog .places .soft { font-size: 12px; }
 dialog dl { display: grid; grid-template-columns: var(--name) 1fr; gap: 8px 14px; }
 dialog dt { font-weight: 500; } dialog dd { color: var(--soft); }
 dialog label { display: grid; grid-template-columns: var(--name) 1fr; gap: 0 14px; margin-top: 12px; }
@@ -163,7 +165,10 @@ dialog[open] { animation: pop .18s ease-out; }
 .fold:hover:not(:disabled) { background: var(--card); } .fold:disabled { cursor: default; }
 .fold > .glyph:first-child { width: 18px; height: 18px; } .fold > .glyph:last-child { width: 12px; height: 12px; color: var(--soft); }
 .fold .r { text-align: right; } .row.off .fold { color: var(--soft); }
-/* “以后别清”：没设时很淡，设了用强调色 */
+/* “以后别清”：没设时很淡，设了用强调色；不能清的行平时不显示，移上去才出来 */
+.who .why { color: var(--soft); font-size: 12px; margin-right: 4px; }
+.off > .ib[aria-pressed=false]:not(:hover, :focus-visible) { opacity: 0; } .off:hover > .ib[aria-pressed=false] { opacity: 1 !important; }
+.line.off .name { color: var(--soft); }
 .line > .ib + .ib { margin-left: -8px; } .ib[aria-pressed=false] .glyph { opacity: .45; } .ib[aria-pressed=false]:hover .glyph { opacity: 1; } .ib.on, .line .ib.on .glyph { color: var(--blue); }
 .who .glyph { width: 15px; height: 15px; color: var(--soft); }
 .inside { margin-left: 7px; padding: 4px 0 6px 21px; border-left: 1px solid var(--line); }

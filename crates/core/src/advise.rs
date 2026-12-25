@@ -47,7 +47,7 @@ pub fn summary(r: &Report) -> Value {
         .collect();
     json!({
         "read_only": pick("这份清单只供查看和给建议。清理由用户在扫尾里点。", "For looking and suggesting only. The user cleans in Saowei."),
-        "complete": !r.inuse_unknown, "disk_free": r.disk_free, "disk_total": r.disk_total,
+        "complete": !r.inuse_unknown, "not_scanned": r.blocked.iter().map(|b| &b.shown).collect::<Vec<_>>(), "disk_free": r.disk_free, "disk_total": r.disk_total,
         "groups": groups, "items": items, "items_not_listed": more,
     })
 }

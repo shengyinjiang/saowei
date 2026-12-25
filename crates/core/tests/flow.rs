@@ -573,6 +573,35 @@ fn usage_counts_the_app_and_all_data_once() {
 }
 
 #[test]
+fn places_without_permission_are_reported() {
+    use std::os::unix::fs::PermissionsExt;
+    let lab = Lab::new(60);
+    let mode = |p: &Path, m: u32| fs::set_permissions(p, fs::Permissions::from_mode(m)).unwrap();
+    let docs = lab.env.home.join("Documents");
+    let inside = docs.join("项目");
+    let other = lab.env.home.join("work/锁住的");
+    write(&inside.join("a.js"), "x");
+    write(&docs.join("Codex/2026-01-01/x/a.js"), "x");
+    write(&other.join("a.js"), "x");
+    lab.home(
+        ".claude.json",
+        &format!(
+            r#"{{"projects":{{"{}":{{}},"{}":{{}},"/已经/不在了":{{}}}}}}"#,
+            inside.display(),
+            other.display()
+        ),
+    );
+    assert!(lab.scan().blocked.is_empty());
+    mode(&docs, 0);
+    mode(&other, 0);
+    let r = lab.scan();
+    mode(&docs, 0o755);
+    mode(&other, 0o755);
+    let got: Vec<_> = r.blocked.iter().map(|b| (b.shown.as_str(), b.privacy)).collect();
+    assert_eq!(got, [("~/Documents", true), ("~/work/锁住的", false)]);
+}
+
+#[test]
 fn active_project_keeps_its_dependencies() {
     let lab = Lab::new(10);
     let repo = lab.env.home.join("work/site");

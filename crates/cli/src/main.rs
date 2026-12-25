@@ -289,6 +289,17 @@ fn change(v: i64) -> String {
 }
 
 fn print_report(r: &Report, all: bool) {
+    if !r.blocked.is_empty() {
+        let list: Vec<&str> = r.blocked.iter().map(|b| b.shown.as_str()).collect();
+        println!(
+            "{}\n",
+            tr!(
+                "注意：这些位置没有权限，没扫到：{}",
+                "Note: these places couldn't be read and were not scanned: {}",
+                list.join(pick("、", ", "))
+            )
+        );
+    }
     if r.inuse_unknown {
         println!(
             "{}\n",

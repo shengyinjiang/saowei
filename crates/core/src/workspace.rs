@@ -40,9 +40,9 @@ pub struct Leftover {
     pub project_newest: i64,
 }
 
-/// 记录里的位置。目录已经不在的会被去掉。
-pub fn known(env: &Env) -> BTreeMap<PathBuf, BTreeSet<String>> {
-    let mut raw: Vec<(String, &str)> = Vec::new();
+/// 各 Agent 记录里的位置，原样列出，不管现在还在不在。
+pub fn recorded(env: &Env) -> Vec<(PathBuf, &'static str)> {
+    let mut raw: Vec<(String, &'static str)> = Vec::new();
     let h = &env.home;
     if let Some(j) = json(&h.join(".claude.json")) {
         raw.extend(
@@ -85,11 +85,22 @@ pub fn known(env: &Env) -> BTreeMap<PathBuf, BTreeSet<String>> {
             raw.extend(found.into_iter().map(|s| (s, "antigravity")));
         }
     }
+    raw.into_iter()
+        .map(|(p, agent)| {
+            let p = p.strip_prefix("file://").map_or(p.clone(), percent_decode);
+            // 工作树归到它的主项目，由工作树规则处理。
+            (
+                PathBuf::from(p.split("/.claude/worktrees/").next().unwrap_or(&p)),
+                agent,
+            )
+        })
+        .collect()
+}
+
+/// 记录里的工作目录。已经不在的会被去掉。
+pub fn known(env: &Env) -> BTreeMap<PathBuf, BTreeSet<String>> {
     let mut out: BTreeMap<PathBuf, BTreeSet<String>> = BTreeMap::new();
-    for (p, agent) in raw {
-        let p = p.strip_prefix("file://").map_or(p.clone(), percent_decode);
-        // 工作树归到它的主项目，由工作树规则处理。
-        let p = p.split("/.claude/worktrees/").next().unwrap_or(&p);
+    for (p, agent) in recorded(env) {
         let Ok(real) = fs::canonicalize(p) else { continue };
         if real.is_dir() && usable(env, &real) {
             out.entry(real).or_default().insert(agent.to_owned());

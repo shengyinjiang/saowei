@@ -1,5 +1,6 @@
 //! 扫尾的内核：读规则、扫描、清理、暂存和恢复。命令行和界面都只调用这里。
 
+pub mod access;
 pub mod advise;
 pub mod auto;
 pub mod clean;

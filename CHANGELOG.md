@@ -9,12 +9,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Added
 
 - Usage page: how much each agent takes in total, split into the app, its data, and what can be cleaned. Check an agent to clean its Safe items right there, and the numbers update afterwards.
+- Saowei tells you when folders couldn't be scanned for lack of permission, and how to allow it.
 - Never clean this: click the shield on a project or an item, and neither you nor daily cleaning will touch it.
 - The Saowei menu has the version, the license, Export Skill, and Copy Skill Install Prompt.
 - Ask an agent: copy the prompt, paste it to Claude Code or Codex, and it installs the Saowei skill and suggests what to clean. New commands `saowei advise` (read-only list) and `saowei skill`.
 
 ### Changed
 
+- Rows that can't be cleaned right now say why in words.
 - The sidebar is solid instead of translucent.
 - `clean --yes` and `stash empty --yes` only work when a person runs them in a terminal. `saowei auto` only works when daily cleaning is on.
 - The command-line preview says when a worktree will be removed instead of held.

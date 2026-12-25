@@ -245,6 +245,10 @@ function home() {
   const bar = (n) => { const i = el('i'); i.style.width = `${(n / (r.disk_total || 1)) * 100}%`; return i; };
   const chip = (name, value, tip) => el('span', { className: 'chip', 'data-tip': tip, tabIndex: 0, 'aria-label': `${tip} ${value}` }, glyph(name), value);
   const chips = [];
+  if (r.blocked.length) {
+    const text = L(`${r.blocked.length} 处没扫到`, `${r.blocked.length} not scanned`);
+    chips.push(el('button', { className: 'chip warn', 'aria-label': text, 'data-tip': L('没有权限，里面的内容没算进来\n点一下看是哪里、怎么打开', 'No permission, so what is inside is not counted\nClick to see where and how to allow it'), onclick: showBlocked }, glyph('lock'), text));
+  }
   if (look >= 2 ** 20) chips.push(chip('eye', size(look), L('要你看过再决定\n旧对话、旧图片等，默认不勾选', 'For you to review\nOld conversations, old images and the like. Not selected by default')));
   if (quit.length) chips.push(chip('power', size(sum(quit, free)), `${L('退出应用后还能清', 'Cleanable after quitting apps')}\n${apps.join(L('、', ', '))}`));
   const g = state.growth;
@@ -278,6 +282,17 @@ function home() {
         className: 'ib toggle', 'aria-pressed': String(on), 'aria-label': daily, 'aria-disabled': String(!allowed && !on), 'data-tip': dailyTip,
         onclick: () => (allowed || on ? send({ cmd: 'auto', on: !on }) : toast(L('先手动清理一次，确认没有误删，再打开自动清理', 'Clean once by hand first and check nothing was removed by mistake. Then you can turn this on.'))),
       }, glyph('timer'))));
+}
+/** 没有权限、没扫到的位置，以及怎么打开。 */
+function showBlocked() {
+  const list = state.report.blocked;
+  const privacy = list.some((b) => b.privacy);
+  const name = (b) => ({ '~/Documents': L('文稿', 'Documents'), '~/Desktop': L('桌面', 'Desktop'), '~/Downloads': L('下载', 'Downloads') })[b.shown] || b.shown;
+  dialog(el('h2', {}, L(`有 ${list.length} 个位置没有权限，没扫到`, `${list.length} ${list.length === 1 ? 'place' : 'places'} couldn't be scanned`)),
+    el('ul', { className: 'places' }, ...list.map((b) => el('li', {}, glyph('folder'), el('span', { title: b.shown }, name(b)), el('span', { className: 'soft' }, b.privacy ? '' : L('文件夹自己不允许读取', "The folder's own permissions don't allow it"))))),
+    privacy ? el('p', { className: 'soft' }, L('在系统设置里找到“扫尾”，打开这些文件夹的开关，然后退出扫尾再打开。', 'In System Settings, find Saowei and turn on these folders. Then quit Saowei and open it again.')) : null,
+    el('div', { className: 'buttons' }, privacy ? el('button', { className: 'plain', onclick: close }, L('以后再说', 'Not now')) : null,
+      privacy ? el('button', { className: 'main', onclick: () => { close(); send({ cmd: 'privacy' }); } }, L('打开系统设置', 'Open System Settings')) : el('button', { className: 'main', onclick: close }, L('好', 'OK'))));
 }
 /** 选语言。三个选项用各自的语言写，不管现在是什么语言都认得出。 */
 function chooseLang() {
@@ -359,6 +374,16 @@ function hint(list) {
  * 能展开的一行。左边打勾是清理，右边整行都是展开按钮。
  * 不能清的没有勾选框，颜色变淡，右边的小图标说明原因。
  */
+/** 整行都不能清时，用文字写明最主要的原因，不让人猜灰色是什么意思。 */
+function whyNot(list) {
+  const by = new Map();
+  list.forEach((i) => {
+    const t = i.status.kind === 'protected' ? L('有要保留的内容', 'Has things to keep') : i.status.kind === 'kept' ? L('以后别清', 'Never clean') : statusText(i.status);
+    by.set(t, (by.get(t) || 0) + i.bytes);
+  });
+  const top = [...by].sort((a, b) => b[1] - a[1])[0];
+  return top ? el('span', { className: 'why' }, top[0]) : null;
+}
 function branch(key, { list, guard, icon: lead, title, total, marks = [], date, tip, note, body }) {
   const open = state.listed.get(key);
   const good = list.filter(cleanable);
@@ -373,7 +398,7 @@ function branch(key, { list, guard, icon: lead, title, total, marks = [], date, 
         className: 'fold', disabled: empty, 'aria-expanded': String(!!open), 'aria-label': `${label} ${amount}`,
         onclick: () => { state.listed.set(key, open ? 0 : 60); state.fresh = key; render(); },
       }, lead || el('span'), typeof title === 'string' ? el('span', tip ? { 'data-tip': tip } : {}, title) : title,
-      el('span', { className: 'who' }, ...marks), el('span', { className: 'soft r' }, date || ''),
+      el('span', { className: 'who' }, good.length ? null : whyNot(list), ...marks), el('span', { className: 'soft r' }, date || ''),
       el('span', { className: 'r', 'data-tip': amount }, good.length ? el('b', { className: 'can' }, size(can)) : el('span', { className: 'soft' }, size(total))),
       empty ? el('span') : glyph(open ? 'chevron-down' : 'chevron-right')), guard || null),
     open && !empty ? el('div', { className: `inside${state.fresh === key ? ' fresh' : ''}` }, note ? el('p', { className: 'what' }, note) : null, ...[body ? body() : itemList(key, list)].flat()) : null);
@@ -438,7 +463,7 @@ function itemRow(i, root) {
   const shared = cleanable(i) && i.reclaim < i.bytes * 0.9
     ? L(`能腾出 ${size(i.reclaim)}\n占 ${size(i.bytes)}，有一部分和别处共享`, `Frees ${size(i.reclaim)}\nTakes ${size(i.bytes)}, partly shared with other files`) : '';
   const rule = ruleOf(i);
-  return el('div', { className: 'line' },
+  return el('div', { className: `line${cleanable(i) ? '' : ' off'}` },
     cleanable(i) ? check([i], L(`清理 ${i.shown}`, `Clean ${i.shown}`)) : el('span'),
     pathText(i.shown, root),
     el('span', { className: 'who' }, root ? glyph(ruleIcon(rule), `${nameOf(rule)}\n${describe(rule)}`) : null, s && i.status.kind !== 'kept' ? glyph(s, statusText(i.status) + found) : null),

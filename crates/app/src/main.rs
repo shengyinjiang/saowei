@@ -50,6 +50,8 @@ enum Request {
         id: String,
         on: bool,
     },
+    /// 打开系统设置里的文件夹权限。
+    Privacy,
     /// 每个 Agent 一共占多少。
     Usage,
     Drag,
@@ -326,6 +328,12 @@ impl Worker {
                 Err(e) => vec![error(e)],
             },
             Request::Drag => vec![],
+            Request::Privacy => {
+                let _ = Command::new("/usr/bin/open")
+                    .arg("x-apple.systempreferences:com.apple.preference.security?Privacy_FilesAndFolders")
+                    .status();
+                vec![]
+            }
             Request::Usage => match &self.report {
                 Some(r) => vec![json!({"type": "usage", "data": usage::measure(&env, &self.set, r)})],
                 None => vec![],

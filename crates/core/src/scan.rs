@@ -1,5 +1,6 @@
 //! 扫描：按规则找出每一项，量大小，判断现在能不能清。只读，不改任何文件。
 
+use crate::access::{self, Blocked};
 use crate::env::Env;
 use crate::fsx::{self, Usage};
 use crate::inuse::InUse;
@@ -100,6 +101,8 @@ pub struct Report {
     pub workspaces: Vec<Workspace>,
     /// 没查成哪些文件正在用，这时所有内容都不能清。
     pub inuse_unknown: bool,
+    /// 没有权限、没扫到的位置。
+    pub blocked: Vec<Blocked>,
     /// 设了"以后别清"的位置。
     pub kept: Vec<PathBuf>,
     /// 扫描开始的真实时间。
@@ -147,16 +150,21 @@ pub fn run(env: &Env, set: &RuleSet) -> Report {
     let started = crate::env::unix_now();
     std::thread::scope(|s| {
         let inuse = s.spawn(InUse::snapshot);
+        let blocked = s.spawn(|| access::blocked(env, set));
         let measured = collect(env, set);
         let inuse = inuse.join().unwrap_or_else(|_| InUse::from_text("", "", ""));
-        judge(env, set, measured, &inuse, started)
+        let mut report = judge(env, set, measured, &inuse, started);
+        report.blocked = blocked.join().unwrap_or_default();
+        report
     })
 }
 
 /// 用给定的占用情况扫描，测试用。
 pub fn run_with(env: &Env, set: &RuleSet, inuse: &InUse) -> Report {
     let started = crate::env::unix_now();
-    judge(env, set, collect(env, set), inuse, started)
+    let mut report = judge(env, set, collect(env, set), inuse, started);
+    report.blocked = access::blocked(env, set);
+    report
 }
 
 struct Found {
@@ -278,6 +286,7 @@ fn judge(
         items,
         workspaces,
         inuse_unknown: inuse.is_unknown(),
+        blocked: Vec::new(),
         kept: Vec::new(),
         started,
     };
