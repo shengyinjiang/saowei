@@ -576,12 +576,13 @@ function renderFoot() {
 /* ── 确认和结果 ── */
 /**
  * 清理用的弹窗：确认、清理中、清完是同一个窗口，大小和位置都不变，只换内容。
- * 高度在确认时定下来；后面的内容放不下，就在中间滚动。
+ * 高度在确认时定下来，`first` 是清完后最多显示几行结果；不是确认时传 0。
  */
 function cleanDialog(first, body, buttons) {
   dialog(el('div', { className: 'body' }, ...body.filter(Boolean)), buttons);
   const d = $('dialog');
-  if (first) state.tall = Math.max(212, d.offsetHeight);
+  // 结果有几行，确认时就知道。按最多的情况留好高度，连同“没清掉的”三行。
+  if (first) state.tall = Math.max(320 + 29 * Math.max(0, first - 2), d.offsetHeight);
   d.classList.add('steady');
   d.style.height = `${state.tall}px`;
 }
@@ -631,7 +632,7 @@ function confirmClean() {
           send({ cmd: 'clean', ids: list.map((i) => i.id), rescue: found > 0 && keep.checked, now: now.checked });
         },
       }, swap(L('清理', 'Clean'), L('删除', 'Delete')));
-  cleanDialog(true, [
+  cleanDialog(parts.length + 1 + (found ? 1 : 0), [
     el('h2', {}, L(`清理 ${items(list.length)}，共 ${total}`, `Clean ${items(list.length)}, ${total}`)),
     el('dl', {}, ...rows.flat()),
     using ? el('p', { className: 'note' }, L(`${using} 项最近用过，清掉要重新安装或打包`, `${items(using)} used recently. You will need to reinstall or rebuild`)) : null,
@@ -645,8 +646,8 @@ function confirmClean() {
 /** 清理时的窗口：清到第几项、清了多少、正在清哪个。收到进度就更新，没收到时进度条上的光也一直在走。 */
 /** 清理和卸载用同一套窗口，只有几个词不一样。 */
 const WORDS = {
-  clean: () => ({ icon: 'brush-cleaning', doing: L('正在清理', 'Cleaning'), so: L('已清 ', 'Cleaned '), done: L('清理完成', 'Cleaning finished'), none: L('这次没有清掉内容', 'Nothing was cleaned this time'), left: (n) => L(`有 ${n} 项没清：`, `${items(n)} not cleaned:`) }),
-  uninstall: () => ({ icon: 'trash-2', doing: L('正在卸载', 'Uninstalling'), so: L('已移走 ', 'Removed '), done: L('卸载完成', 'Uninstalled'), none: L('没有卸载', 'Nothing was uninstalled'), left: (n) => L(`有 ${n} 项没移走：`, `${items(n)} not removed:`) }),
+  clean: () => ({ icon: 'brush-cleaning', doing: L('正在清理', 'Cleaning'), so: L('已清 ', 'Cleaned '), done: L('清理完成', 'Cleaning finished'), none: L('这次没有清掉内容', 'Nothing was cleaned this time'), left: (n) => L(`有 ${n} 项没清`, `${items(n)} not cleaned`) }),
+  uninstall: () => ({ icon: 'trash-2', doing: L('正在卸载', 'Uninstalling'), so: L('已移走 ', 'Removed '), done: L('卸载完成', 'Uninstalled'), none: L('没有卸载', 'Nothing was uninstalled'), left: (n) => L(`有 ${n} 项没移走`, `${items(n)} not removed`) }),
 };
 function showProgress(total, words) {
   state.words = words;
@@ -655,7 +656,7 @@ function showProgress(total, words) {
   const fill = el('i');
   const bar = el('div', { className: 'progress', role: 'progressbar', 'aria-label': L('清理进度', 'Cleaning progress'), 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': '0' }, fill);
   const now = el('p', { className: 'at soft' }, L('正在检查文件是否被占用…', 'Checking for files in use…'));
-  cleanDialog(false, [el('div', { className: 'working' }, glyph(words.icon), el('h2', {}, words.doing)),
+  cleanDialog(0, [el('div', { className: 'working' }, glyph(words.icon), el('h2', {}, words.doing)),
     el('div', { className: 'tally' }, el('span', {}, words.so, amount), count), bar, now], null);
   state.step = (p) => {
     const percent = Math.round(p.part * 100);
@@ -670,9 +671,11 @@ function showResult(s) {
   state.step = null;
   const words = state.words || WORDS.clean();
   const missed = s.lines.filter((l) => l.outcome.kind === 'skipped' || l.outcome.kind === 'failed');
+  // 同一个原因的放在一起，原因只写一次。
+  const whys = [...new Set(missed.map((l) => l.outcome.text))];
   const gained = s.free_after - s.free_before;
   const slow = s.deleted - gained > 200 * 2 ** 20 ? L('（空间可能过几分钟才全部放出来）', ' (it may take a few minutes to show)') : '';
-  cleanDialog(false, [
+  cleanDialog(0, [
     el('div', { className: 'working' }, missed.length < s.lines.length ? doneMark() : null, el('h2', {}, missed.length < s.lines.length ? words.done : words.none)),
     el('dl', {},
       ...(s.stashed ? [el('dt', {}, L('暂存 3 天', 'Held 3 days')), el('dd', {}, L(`${size(s.stashed)}`, `${size(s.stashed)}`))] : []),
@@ -680,7 +683,8 @@ function showResult(s) {
       ...(s.deleted ? [el('dt', {}, L('已删除', 'Deleted')), el('dd', {}, size(s.deleted))] : []),
       el('dt', {}, L('磁盘可用', 'Free space')), el('dd', {}, L(`${size(s.free_before)} 变为 ${size(s.free_after)}`, `${size(s.free_before)} to ${size(s.free_after)}`) + slow),
       ...(s.rescued ? [el('dt', {}, L('存出成果', 'Work saved')), el('dd', { className: 'row' }, L(`${s.rescued} 个`, `${s.rescued} files`), button('folder-open', L('在访达中显示', 'Show in Finder'), () => send({ cmd: 'reveal', id: 'archive' })))] : [])),
-    missed.length ? el('ul', { className: 'log' }, el('li', {}, words.left(missed.length)), ...missed.slice(0, 100).map((l) => el('li', {}, `${l.shown}${L('：', ': ')}${l.outcome.text}`))) : null,
+    missed.length ? el('p', { className: 'left' }, words.left(missed.length)) : null,
+    missed.length ? el('ul', { className: 'missed', tabIndex: 0 }, ...whys.flatMap((w) => [el('li', { className: 'why' }, w), ...missed.filter((l) => l.outcome.text === w).slice(0, 100).map((l) => el('li', {}, pathText(l.shown)))])) : null,
   ], el('div', { className: 'buttons' }, el('button', { className: 'main', onclick: close }, L('好', 'OK'))));
 }
 
@@ -837,7 +841,7 @@ function confirmUninstall() {
   const fate = swap(L('移到暂存区，可以放回', 'Moved to the holding area. Can be put back'), L('不能放回', 'Can\'t be put back'));
   const verb = swap(list.some((p) => p.kind === 'app') ? L('卸载', 'Uninstall') : L('清理', 'Clean'), L('删除', 'Delete'));
   const ok = el('button', { className: 'main', onclick: () => { showProgress(picked.length, WORDS.uninstall()); send({ cmd: 'uninstall', ids: ids(list), now: now.checked }); } }, verb);
-  cleanDialog(true, [
+  cleanDialog(2, [
     el('h2', {}, `${uninstallTitle()}${L('，共 ', ', ')}${size(sum(list, bytes))}`),
     el('dl', { className: 'apps' }, ...picked.slice(0, 8).flatMap((a) => [el('dt', {}, a.name), el('dd', {}, size(sum(chosenOf(a), bytes)))])),
     picked.length > 8 ? el('p', { className: 'soft' }, L(`还有 ${picked.length - 8} 个`, `${picked.length - 8} more`)) : null,

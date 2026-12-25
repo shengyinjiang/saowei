@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- Text is no longer cut off when scrolling the result of a cleaning. The totals stay in place, items that weren't cleaned are grouped by reason in their own list, and the window keeps its size.
+
 ## [26.1225.4] - 2026-12-25
 
 ### Fixed
