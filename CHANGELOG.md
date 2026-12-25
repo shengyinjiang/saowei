@@ -1,0 +1,27 @@
+# Changelog
+
+All notable changes to Saowei are recorded here.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [0.1.0] - Unreleased
+
+The first version.
+
+### Added
+
+- Scanning for data left by Claude, Codex, Antigravity, WorkBuddy, Doubao, Cursor, Lingma and ego lite, plus the developer caches they share: 57 rules in 10 groups, kept in a separate rule file.
+- Three levels: Safe, Review and Listed only.
+- Projects: finds the folders agents worked in from the agents' own records, then lists abandoned Git worktrees, auto-created workspaces, dependencies and build output in idle projects, test leftovers and large folders not in Git.
+- Sizes that show the space you will really get back, with APFS clones and hard links accounted for.
+- Safety checks during the scan and again before cleaning: files in use, recent changes, running apps, symbolic links and a fixed list of protected places.
+- Holding area: Safe items are held for 3 days and Review items until you empty it. Items can be put back.
+- Rescue: copies reports, videos and documents to an archive folder and compares them byte by byte before cleaning.
+- Cleaning log of every item cleaned, put back or deleted. If the log can't be written, nothing is touched.
+- Growth record: what each agent added since about a day ago.
+- Daily cleaning of Safe items through a macOS schedule. Off by default, and available only after cleaning once by hand.
+- Mac app with a sidebar, solid icons, the system accent color, and light and dark appearance.
+- Command-line tool `saowei` with `scan`, `clean`, `stash`, `log`, `auto`, `growth`, `rules` and `lang`.
+- Simplified Chinese and English throughout. Follows the system language, or can be set in the app or with `saowei lang`.
+- `scripts/demo-data.sh`, which creates made-up data for trying Saowei without touching real files.
+- MIT License and contributor documents.

@@ -1,0 +1,63 @@
+name: New agent or rule / 新增 Agent 或规则
+description: Ask Saowei to support another agent, or another kind of leftover. / 希望扫尾支持新的 Agent，或多清一类内容。
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Write in English or Chinese. Please remove user names and project names from paths.
+        中文或英文都可以。请先去掉路径里的用户名和项目名。
+
+        New rules start as **Listed only** or **Review**. Safe needs clear evidence.
+        新规则默认是**只提示**或**要你看**，要设成“放心清”，必须有明确的依据。
+  - type: input
+    id: agent
+    attributes:
+      label: Agent and version / Agent 名称和版本
+    validations:
+      required: true
+  - type: textarea
+    id: paths
+    attributes:
+      label: Where the files are / 文件在哪里
+      description: Use `~` for your home folder. / 用户目录写成 `~`。
+      placeholder: ~/Library/Caches/Example/downloads/*
+    validations:
+      required: true
+  - type: input
+    id: size
+    attributes:
+      label: How much space / 占多少空间
+      placeholder: 2 GB after one month / 一个月约 2G
+  - type: textarea
+    id: what
+    attributes:
+      label: What the files are / 这些文件是什么
+      description: What creates them, and when? / 谁、在什么时候生成的？
+    validations:
+      required: true
+  - type: textarea
+    id: effect
+    attributes:
+      label: What happens after cleaning / 清掉以后会怎样
+      description: What stops working? Does it come back by itself? / 什么会受影响？会不会自己恢复？
+    validations:
+      required: true
+  - type: dropdown
+    id: level
+    attributes:
+      label: Suggested level / 建议的分级
+      options:
+        - Listed only / 只提示
+        - Review / 要你看
+        - Safe / 放心清
+        - Not sure / 不确定
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: How you know / 依据
+      description: Documentation, source code, or what you saw after moving the files away. / 官方文档、源代码，或把文件挪走后观察到的结果。
+    validations:
+      required: true
