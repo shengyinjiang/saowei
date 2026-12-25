@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- Changing the language or appearance takes effect right away, even during a scan, and changing the language no longer starts a new scan. The menu bar follows the new language too.
+
 ## [26.1225.3] - 2026-12-25
 
 ### Added

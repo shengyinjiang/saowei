@@ -49,8 +49,9 @@ The interface can only pass item IDs to the core, never paths.
 
 ## Something to see right away
 
-- **The last results come first.** What was last sent to the interface is kept in the `上次结果` folder and shown on launch, while a new scan runs in the background. The Clean button stays off until it finishes, so nothing is cleaned based on old results. Results from another version or language aren't used.
+- **The last results come first.** What was last sent to the interface is kept in the `上次结果` folder and shown on launch, while a new scan runs in the background. The Clean button stays off until it finishes, so nothing is cleaned based on old results. Results from another version aren't used.
 - **The Apps page doesn't wait for the scan.** It has its own thread. Both sides take the same lock before touching files.
+- **Settings take effect right away.** They have their own thread and don't wait for a scan. The reasons something can't be cleaned are kept in both languages, so changing the language needs no new scan.
 - **Scanning has to be quick.** `getattrlistbulk` asks macOS about a whole folder at once. Each folder is measured only once. `git ls-files` finds folders that aren't in Git, not `git status`. At most 4 threads run, because more get in each other's way.
 
 ## Uninstalling apps
