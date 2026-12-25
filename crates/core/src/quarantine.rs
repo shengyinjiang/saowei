@@ -60,21 +60,51 @@ pub fn list(env: &Env) -> Vec<Entry> {
     all
 }
 
+/// 要一起挪进暂存区的内容。
+pub struct Batch {
+    pub id: String,
+    pub rule: String,
+    pub name: String,
+    pub expires: Option<i64>,
+    pub bytes: u64,
+    pub files: u64,
+    pub from: Vec<PathBuf>,
+    pub auto: bool,
+}
+
 /// 挪进暂存区，返回编号。
 pub fn put(env: &Env, item: &Item, rule_name: &str, auto: bool) -> Result<String, String> {
+    store(
+        env,
+        Batch {
+            id: item.id.clone(),
+            rule: item.rule.clone(),
+            name: rule_name.to_owned(),
+            expires: (!item.quarantine).then_some(env.now + KEEP_DAYS * 86400),
+            bytes: item.bytes,
+            files: item.files,
+            from: item.all_paths().cloned().collect(),
+            auto,
+        },
+    )
+}
+
+/// 一批里有一个挪不动，已经挪的都放回去。
+pub fn store(env: &Env, b: Batch) -> Result<String, String> {
     let log = log::ready(env)?;
-    let id = format!("{}-{}", env.now, item.id);
+    let auto = b.auto;
+    let id = format!("{}-{}", env.now, b.id);
     let dir = root(env).join(&id);
     let entry = Entry {
         id: id.clone(),
-        rule: item.rule.clone(),
-        name: rule_name.to_owned(),
+        rule: b.rule,
+        name: b.name,
         at: env.now,
-        expires: (!item.quarantine).then_some(env.now + KEEP_DAYS * 86400),
-        bytes: item.bytes,
-        files: item.files,
-        biggest: log::biggest(&item.path),
-        from: item.all_paths().cloned().collect(),
+        expires: b.expires,
+        bytes: b.bytes,
+        files: b.files,
+        biggest: b.from.first().map(|p| log::biggest(p)).unwrap_or_default(),
+        from: b.from,
     };
     fs::create_dir_all(&dir).map_err(|e| crate::tr!("建不了暂存目录：{e}", "Can't create the holding folder: {e}"))?;
     // 先写说明再挪，中途断电也知道东西原来在哪。

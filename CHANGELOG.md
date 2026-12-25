@@ -6,8 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Uninstall apps: see every app, how much it takes and when you last used it. Open a row to see its data, caches, logs and settings, and check what to remove. Everything goes to the holding area first and can be put back.
+
 ### Changed
 
+- A simpler sidebar: Overview, Apps and Agent, with Held and Settings at the bottom. Every agent, your projects and shared caches are rows on the Agent page. The log is on the Held page, and the cleaning list is in the Saowei menu.
+- Language and daily cleaning moved from the overview to Settings.
+- Saowei no longer shows whether an app is open.
 - Colors, text sizes, corners and shadows now come from `DESIGN.md`. Edit its tables to change how Saowei looks.
 
 ## [26.1225.2] - 2026-12-25

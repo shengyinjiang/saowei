@@ -2,6 +2,7 @@
 
 pub mod access;
 pub mod advise;
+pub mod apps;
 pub mod auto;
 pub mod clean;
 pub mod env;

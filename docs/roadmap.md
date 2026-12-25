@@ -8,6 +8,7 @@
 - Projects: finds the folders agents have worked in from the agents' own records, then cleans up abandoned worktrees, auto-created workspaces, dependencies in idle projects, and test output
 - 57 rules in 10 groups
 - A cleaning log; even Safe items are held for 3 days first
+- Uninstalling apps together with their data, caches, logs and settings, all of which can be put back
 - Daily cleaning (off by default)
 - A desktop app and a command-line tool, in Simplified Chinese and English
 

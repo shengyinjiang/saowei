@@ -342,7 +342,7 @@ pub fn is_recent(env: &Env, rule: &Rule, newest: i64) -> bool {
     env.now - newest < rule.idle_hours * 3600
 }
 
-fn id_of(path: &Path) -> String {
+pub(crate) fn id_of(path: &Path) -> String {
     use std::os::unix::ffi::OsStrExt;
     let h = path
         .as_os_str()

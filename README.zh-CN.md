@@ -2,15 +2,15 @@
 
 [English](README.md) | **简体中文**
 
-清理 AI Agent 留在 Mac 上的垃圾数据：谁占的、哪些能清、比昨天多了多少，一眼看清。
+清理 AI Agent 留在 Mac 上的垃圾数据，也能把不用的应用连同它留下的文件一起卸载干净。
 
 **[下载最新版](https://github.com/shengyinjiang/saowei/releases/latest)**　macOS 14.5 以上，Apple 芯片和 Intel 都支持
 
-| 还能清多少 | 每个 Agent 能清什么 |
+| 还能清多少 | 卸载应用 |
 |:---:|:---:|
-| <img src="docs/images/zh-overview.png" alt="还能清多少"> | <img src="docs/images/zh-agent.png" alt="每个 Agent 能清什么"> |
-| **一共占了多少** | **清理前先确认** |
-| <img src="docs/images/zh-usage.png" alt="一共占了多少"> | <img src="docs/images/zh-clean.png" alt="清理前先确认"> |
+| <img src="docs/images/zh-overview.png" alt="还能清多少"> | <img src="docs/images/zh-apps.png" alt="卸载应用"> |
+| **哪个 Agent 占得多** | **清理前先确认** |
+| <img src="docs/images/zh-agent.png" alt="哪个 Agent 占得多"> | <img src="docs/images/zh-clean.png" alt="清理前先确认"> |
 
 <sub>截图里是演示数据。</sub>
 
@@ -51,6 +51,7 @@ Claude、Codex、Antigravity、WorkBuddy、豆包、Cursor、通义灵码、ego 
 
 - **清掉的能找回。** 先进暂存区，"放心清"的放 3 天，"要你看"的一直留着。
 - **正在用的不碰。** 打开着的、最近改过的、应用没退出的，都不清。
+- **卸载的应用能放回。** 一直留在暂存区，直到你自己清空。
 - **成果先救出来。** 临时目录里有报告、视频、文档时，不会默认勾选。
 - **不联网。** 不收集任何数据。
 
@@ -64,7 +65,7 @@ Claude、Codex、Antigravity、WorkBuddy、豆包、Cursor、通义灵码、ego 
 3. **成果先救出来。** 临时目录里有报告、视频、文档、设计稿、压缩包时，不会默认勾选。清之前可以先复制到 `~/扫尾存档`，逐字节核对，没存成就不清。
 4. **清掉的都能找回，动过的都有记录。** 清理不直接删除，先移到暂存区。记录写不进去时，什么都不动。
 
-“占用”页列出每个 Agent 一共占多少：应用本身、全部数据，以及其中现在能清的。勾上一个 Agent 就能直接清它“放心清”的内容，清完数字会重新算。不含你的项目。
+Agent 页列出每个 Agent 一共占多少，以及其中现在能清的。勾上一个就能直接清它“放心清”的内容，点进去看细节。
 
 从暂存区放回时，如果原来的位置已经有了新内容，不会覆盖，可以选个文件夹另存。
 
@@ -123,7 +124,7 @@ Claude、Codex、Antigravity、WorkBuddy、豆包、Cursor、通义灵码、ego 
 <details>
 <summary><b>每天自动清理</b></summary>
 
-默认关闭，手动清过一次之后，才能在应用里打开。每天 12:30 运行：先删除到期的内容，再把“放心清”的移到暂存区，最后发一条通知。“要你看”的不会自动动。一次要清的超过 20G 时不动手，提醒你先看一眼。
+默认关闭，手动清过一次之后，才能在设置里打开。每天 12:30 运行：先删除到期的内容，再把“放心清”的移到暂存区，最后发一条通知。“要你看”的不会自动动。一次要清的超过 20G 时不动手，提醒你先看一眼。
 
 </details>
 
@@ -160,7 +161,7 @@ saowei skill                     # 给 Agent 的说明书（技能）
 <details>
 <summary><b>语言</b></summary>
 
-默认跟随系统语言。可以在应用里选，也可以用命令行：
+默认跟随系统语言。可以在设置里选，也可以用命令行：
 
 ```bash
 saowei lang         # 查看现在的设置
