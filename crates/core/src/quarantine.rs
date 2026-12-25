@@ -138,6 +138,73 @@ pub fn restore(env: &Env, id: &str) -> Result<Vec<PathBuf>, String> {
     Ok(entry.from)
 }
 
+/// 原来的位置是不是已经有了新内容。
+pub fn occupied(env: &Env, id: &str) -> bool {
+    find(env, id).is_ok_and(|(dir, e)| {
+        e.from
+            .iter()
+            .enumerate()
+            .any(|(i, to)| exists(&dir.join(i.to_string())) && exists(to))
+    })
+}
+
+/// 不放回原处，另存到 `dest` 里。有重名时换个名字，不覆盖。返回新的位置。
+pub fn restore_to(env: &Env, id: &str, dest: &Path) -> Result<Vec<PathBuf>, String> {
+    let (dir, entry) = find(env, id)?;
+    let dest = fs::canonicalize(dest)
+        .ok()
+        .filter(|d| d.is_dir())
+        .ok_or(crate::tr!("这个文件夹打不开", "Can't open that folder"))?;
+    if fs::canonicalize(&env.data_dir).is_ok_and(|d| dest.starts_with(d)) {
+        return Err(crate::tr!(
+            "这是扫尾自己的文件夹，请换一个",
+            "That folder belongs to Saowei. Choose another one"
+        ));
+    }
+    let log = log::ready(env)?;
+    let mut moved: Vec<(PathBuf, PathBuf)> = Vec::new();
+    for (i, from) in entry.from.iter().enumerate() {
+        let stored = dir.join(i.to_string());
+        if !exists(&stored) {
+            continue;
+        }
+        let to = free_name(&dest, from);
+        if let Err(e) = fs::rename(&stored, &to) {
+            // 有一个没成，已经挪的都退回暂存区。
+            for (back, to) in &moved {
+                let _ = fs::rename(to, back);
+            }
+            return Err(if e.kind() == std::io::ErrorKind::CrossesDevices {
+                crate::tr!("只能另存到同一个磁盘里的文件夹", "Choose a folder on the same disk")
+            } else {
+                crate::tr!("另存不了：{e}", "Couldn't save it there: {e}")
+            });
+        }
+        moved.push((stored, to));
+    }
+    fs::remove_dir_all(&dir).map_err(|e| {
+        crate::tr!(
+            "已另存，但暂存说明没删掉：{e}",
+            "Saved, but couldn't remove the holding note: {e}"
+        )
+    })?;
+    log::write(&log, &entry.record(env, Action::Restored, false))?;
+    Ok(moved.into_iter().map(|(_, to)| to).collect())
+}
+
+/// 先用原来的名字；重名就在前面加上所在项目的名字；还重名就编号。
+fn free_name(dest: &Path, from: &Path) -> PathBuf {
+    let text = |p: Option<&std::ffi::OsStr>| p.unwrap_or_default().to_string_lossy().into_owned();
+    let name = text(from.file_name());
+    let long = format!("{}-{name}", text(from.parent().and_then(Path::file_name)));
+    let first = [name, long.clone()].into_iter();
+    first
+        .chain((2..).map(|n| format!("{long}-{n}")))
+        .map(|n| dest.join(n))
+        .find(|p| !exists(p))
+        .unwrap_or_else(|| dest.join(long))
+}
+
 /// 彻底删除一项，返回它的大小。
 pub fn purge(env: &Env, id: &str) -> Result<u64, String> {
     remove(env, id, Action::Deleted, false)

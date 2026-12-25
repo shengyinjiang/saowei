@@ -236,6 +236,29 @@ fn every_rule_has_english() {
 }
 
 #[test]
+fn occupied_items_can_be_saved_elsewhere() {
+    let lab = Lab::new(60);
+    let repo = idle_project(&lab);
+    let deps = repo.join("node_modules");
+    let r = lab.scan();
+    lab.clean(&r, item(&r, &deps), false);
+    let id = quarantine::list(&lab.env)[0].id.clone();
+    assert!(!quarantine::occupied(&lab.env, &id));
+    write(&deps.join("new.js"), "新的");
+    assert!(quarantine::occupied(&lab.env, &id));
+
+    // 目标里已经有同名的，换个名字，两边都不覆盖。
+    let dest = lab.env.home.join("放这里");
+    write(&dest.join("node_modules/mine.js"), "我的");
+    assert!(quarantine::restore_to(&lab.env, &id, &lab.env.data_dir).is_err());
+    let to = quarantine::restore_to(&lab.env, &id, &dest).unwrap();
+    let name = format!("{}-node_modules", repo.file_name().unwrap().to_string_lossy());
+    assert!(to.len() == 1 && to[0].ends_with(name) && to[0].is_dir());
+    assert!(dest.join("node_modules/mine.js").exists() && deps.join("new.js").exists());
+    assert!(quarantine::list(&lab.env).is_empty());
+}
+
+#[test]
 fn restore_never_overwrites() {
     let lab = Lab::new(10);
     let dir = lab.session("444444444444", "成片.mp4");

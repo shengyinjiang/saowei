@@ -54,6 +54,8 @@ h1 { font-size: 20px; font-weight: 600; letter-spacing: -.01em; }
 .head { display: flex; align-items: center; gap: 12px; margin-bottom: 20px; min-height: 34px; }
 .head > .glyph { width: 24px; height: 24px; } .head > .app { width: 32px; height: 32px; }
 .head .can { font-size: 20px; }
+.figure { display: inline-flex; align-items: baseline; gap: 6px; color: var(--soft); font-size: 12px; } .figure b { font-size: 20px; font-weight: 600; } .figure b:not(.can) { color: var(--ink); }
+.apart { margin-top: 26px; } .apart h2 { font-size: 14px; font-weight: 600; } .apart > p { font-size: 12px; margin: 2px 0 8px; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
 .chip { display: inline-flex; align-items: center; gap: 6px; color: var(--soft); } .chip .glyph { width: 15px; height: 15px; }
 
 /* 概览 */
@@ -162,7 +164,7 @@ dialog[open] { animation: pop .18s ease-out; }
 .swap:not(.on) > :last-child, .swap.on > :first-child { visibility: hidden; }
 /* 能展开的一行：左边打勾，右边整行点开 */
 .row { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; gap: 6px; align-items: center; }
-.fold { display: grid; grid-template-columns: auto minmax(0, 1fr) auto 58px 62px 14px; gap: 10px; align-items: center; min-height: 38px; padding: 0 8px; border-radius: 8px; text-align: left; }
+.fold { display: grid; grid-template-columns: auto minmax(0, 1fr) auto 52px 56px 56px 14px; gap: 10px; align-items: center; min-height: 38px; padding: 0 8px; border-radius: 8px; text-align: left; }
 .fold:hover:not(:disabled) { background: var(--card); } .fold:disabled { cursor: default; }
 .fold > .glyph:first-child { width: 18px; height: 18px; } .fold > .glyph:last-child { width: 12px; height: 12px; color: var(--soft); }
 .fold .r { text-align: right; } .row.off .fold { color: var(--soft); }
