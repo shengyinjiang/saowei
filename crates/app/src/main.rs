@@ -345,9 +345,16 @@ impl Worker {
     }
 }
 
+/// 只有编辑器插件、没有单独应用的 Agent，读不到应用图标，用自带的官方图标。
+const PLUGIN_ICONS: [(&str, &str); 1] = [("lingma", include_str!("../ui/agents/lingma.svg"))];
+
 /// 用应用自己的图标，读不到就由界面画一个简单的。
 fn icons(set: &RuleSet) -> Value {
     let mut out = serde_json::Map::new();
+    for (id, svg) in PLUGIN_ICONS {
+        let src = format!("data:image/svg+xml;base64,{}", base64(svg.as_bytes()));
+        out.insert(id.into(), src.into());
+    }
     for a in &set.agents {
         if let Some(app) = &a.app
             && let Some(png) = icon_png(&PathBuf::from("/Applications").join(app))

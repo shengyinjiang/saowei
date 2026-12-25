@@ -145,6 +145,6 @@ saowei lang system  # 跟随系统
 
 ## 许可证
 
-扫尾使用 [MIT 许可证](LICENSE)。界面图标来自 [Phosphor Icons](https://phosphoricons.com)，同样是 MIT 许可，见 [`assets/PHOSPHOR-LICENSE`](assets/PHOSPHOR-LICENSE)。
+扫尾使用 [MIT 许可证](LICENSE)。界面图标来自 [Phosphor Icons](https://phosphoricons.com)，同样是 MIT 许可，见 [`assets/PHOSPHOR-LICENSE`](assets/PHOSPHOR-LICENSE)。通义灵码的图标归阿里云所有，这里只用来标明是哪个产品。
 
 扫尾是独立项目，和它支持的各个 Agent 的开发商没有关系。

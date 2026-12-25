@@ -4,6 +4,12 @@ All notable changes to Saowei are recorded here.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions are dates: `26.1225.1` is the first release on December 25, 2026.
 
+## [Unreleased]
+
+### Fixed
+
+- Lingma shows its own logo instead of a generic code icon.
+
 ## [26.1225.1] - 2026-12-25
 
 ### Changed

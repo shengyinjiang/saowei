@@ -146,6 +146,6 @@ Bug reports and new rules are welcome. Start with [CONTRIBUTING.md](CONTRIBUTING
 
 ## License
 
-Saowei is released under the [MIT License](LICENSE). The interface icons come from [Phosphor Icons](https://phosphoricons.com), also under the MIT License: see [`assets/PHOSPHOR-LICENSE`](assets/PHOSPHOR-LICENSE).
+Saowei is released under the [MIT License](LICENSE). The interface icons come from [Phosphor Icons](https://phosphoricons.com), also under the MIT License: see [`assets/PHOSPHOR-LICENSE`](assets/PHOSPHOR-LICENSE). The Lingma logo belongs to Alibaba Cloud and is only used to identify that product.
 
 Saowei is an independent project. It isn't affiliated with the makers of the agents it supports.
