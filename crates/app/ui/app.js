@@ -113,7 +113,7 @@ window.saowei = {
       toast(m.text);
     } else if (m.type === 'usage') {
       state.usage = m.data;
-      if (state.view === 'agent') render();
+      if (section() === 'agent') render();
     } else if (m.type === 'apps') {
       state.apps = m.data;
       const have = new Set(m.data.flatMap((a) => ids(a.parts)));
@@ -369,8 +369,18 @@ function settingsPage() {
       el('button', { className: 'plain', disabled: !!state.checking, onclick: () => { state.checking = true; render(); send({ cmd: 'update' }); } }, state.checking ? L('正在检查…', 'Checking…') : L('检查更新', 'Check for updates'))));
 }
 /* ── 一个 Agent、工作目录：都是一张列表。打勾就是清理，点一行就是展开看里面 ── */
+/** 清单以外的占用：其他数据和应用本身。列出来，里面加起来才和外面的数字一样。 */
+function restRows(id, u, mine) {
+  const lock = () => glyph('lock', L('不清理', 'Not cleaned'));
+  return [
+    ['other', 'folder', L('其他数据', 'Other data'), L('设置、登录状态等还要用的', 'Settings, sign-ins and other things still needed'), u.data - sum(mine, bytes)],
+    ['app', 'package', L('应用本身', 'The app'), L('要卸载，去“应用”页', 'To uninstall it, go to Apps'), u.app],
+  ].filter(([, , , , n]) => n >= 2 ** 20)
+    .map(([key, name, title, tip, n]) => branch(`${id}-${key}`, { list: [], icon: glyph(name), title, tip: `${title}\n${tip}`, total: n, marks: [lock()] }));
+}
 function agentPage(id) {
   const mine = itemsOf(id);
+  const usage = state.usage?.find((u) => u.agent === id);
   const grew = state.growth?.agents[id] || 0;
   const projects = id === 'workspace';
   const rows = projects ? spaceRows(mySpaces(), mine, id)
@@ -380,8 +390,8 @@ function agentPage(id) {
     el('div', { className: 'head' }, back(), icon(id), el('h1', {}, agentName(id)), el('span', { className: 'gap' }),
       grew > 100 * 2 ** 20 ? el('span', { className: 'chip', 'data-tip': `${L('新增', 'Added')}\n${L(`和 ${when(state.growth.since)} 比`, `Compared with ${when(state.growth.since)}`)}` }, glyph('trending-up'), size(grew)) : null,
       figure(L('能清', 'Cleanable'), sum(mine.filter(idle), free), 'can'),
-      figure(L('一共', 'Total'), projects ? sum(mySpaces(), bytes) : sum(mine, bytes), '', projects ? L('包括你的代码', 'Including your code') : L('不含应用本身', 'Not including the app itself'))),
-    hint(mine), ...rows);
+      figure(L('一共', 'Total'), projects ? sum(mySpaces(), bytes) : usage ? usage.app + usage.data : sum(mine, bytes), '', projects ? L('包括你的代码', 'Including your code') : usage?.partial ? L('有的没权限读，实际更多', 'Some can\'t be read, so it\'s larger') : '')),
+    hint(mine), ...rows, ...(usage ? restRows(id, usage, mine) : []));
 }
 const figure = (name, n, cls = '', tip = '') => el('span', tip ? { className: 'figure', 'data-tip': tip } : { className: 'figure' }, name, el('b', { className: cls }, size(n)));
 /** 你自己的项目。Agent 自动建的工作区归那个 Agent，里面另有能清的才列在这里。 */
