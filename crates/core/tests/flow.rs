@@ -1055,3 +1055,19 @@ fn a_folder_holding_another_apps_data_is_left_out() {
     let parts = |n: &str| list.iter().find(|a| a.name == n).unwrap().parts.len();
     assert_eq!((parts("Acme"), parts("Tool")), (1, 2));
 }
+
+/// 换语言不重新扫描，所以"为什么不能清"要两种语言都写好。
+#[test]
+fn reasons_come_in_both_languages() {
+    let w = saowei_core::words!("有 {} 处", "{} places", 3);
+    assert_eq!((w.zh.as_str(), w.en.as_str()), ("有 3 处", "3 places"));
+    let lab = Lab::new(10);
+    let r = lab.scan();
+    for i in &r.items {
+        if let Status::Protected(w) = &i.status {
+            assert!(!w.zh.is_empty() && w.zh != w.en, "{w:?}");
+        }
+    }
+    let json = serde_json::to_value(Status::Protected(w)).unwrap();
+    assert_eq!(json["text"]["en"], "3 places");
+}

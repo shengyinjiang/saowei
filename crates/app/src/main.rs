@@ -114,7 +114,9 @@ fn main() {
     // 清理的事排队在一个线程里做，界面不会卡，也不会同时清理两次。
     // 应用页另用一个线程，不用等扫描；两边要动文件时，靠 auto::lock 错开。
     let (apps_tx, apps_rx) = mpsc::channel::<Request>();
-    for rx in [rx, apps_rx] {
+    // 设置也另用一个线程，点了马上变，不排在扫描后面。
+    let (set_tx, set_rx) = mpsc::channel::<Request>();
+    for rx in [rx, apps_rx, set_rx] {
         let proxy = proxy.clone();
         std::thread::spawn(move || {
             let mut worker = Worker::new();
@@ -129,7 +131,7 @@ fn main() {
         });
     }
 
-    let menu = build_menu();
+    let mut menu = build_menu();
     menu.init_for_nsapp();
     let picked = events.create_proxy();
     let done = events.create_proxy();
@@ -168,6 +170,13 @@ fn main() {
                     std::thread::spawn(move || net.send_event(check_update()));
                 }
                 Ok(req @ (Request::Apps | Request::Uninstall { .. })) => drop(apps_tx.send(req)),
+                Ok(
+                    req @ (Request::Lang { .. }
+                    | Request::Look { .. }
+                    | Request::Auto { .. }
+                    | Request::Privacy { .. }
+                    | Request::Download),
+                ) => drop(set_tx.send(req)),
                 Ok(req) => {
                     // 编号可能是哪一边的，两边都找一下。
                     if let Request::Reveal { id } = &req {
@@ -185,7 +194,6 @@ fn main() {
 
     events.run(move |event, _, flow| {
         *flow = ControlFlow::Wait;
-        let _keep = &menu;
         match event {
             Event::UserEvent(reply) if reply["type"] == "drag" => {
                 let _ = window.drag_window();
@@ -239,6 +247,12 @@ fn main() {
             Event::UserEvent(reply) => {
                 if reply["type"] == "look" {
                     window.set_theme(theme(reply["value"].as_str().unwrap_or_default()));
+                }
+                if reply["type"] == "lang" {
+                    // 屏幕顶上的菜单也换成新选的语言。
+                    let new = build_menu();
+                    new.init_for_nsapp();
+                    drop(std::mem::replace(&mut menu, new));
                 }
                 let _ = webview.evaluate_script(&format!("saowei.receive({reply})"));
             }
@@ -440,7 +454,11 @@ impl Worker {
                 Err(e) => vec![error(e)],
             },
             Request::Lang { value } => match saowei_core::i18n::set_choice(&value) {
-                Ok(()) => vec![json!({"type": "lang", "lang": pick("zh", "en"), "choice": value})],
+                // 暂存和记录里的名称跟着换。
+                Ok(()) => vec![
+                    json!({"type": "lang", "lang": pick("zh", "en"), "choice": value}),
+                    stash(&env, &self.set),
+                ],
                 Err(e) => vec![error(e)],
             },
             Request::Drag => vec![],
@@ -857,18 +875,18 @@ fn numbers(v: &str) -> Vec<u32> {
 /// 记住发给界面的结果，下次打开先显示它。只是为了快，记不成也没关系。
 fn remember(env: &Env, name: &str, msg: &Value) {
     let dir = env.data_dir.join("上次结果");
-    let saved = json!({"version": env!("CARGO_PKG_VERSION"), "lang": pick("zh", "en"), "msg": msg});
+    let saved = json!({"version": env!("CARGO_PKG_VERSION"), "msg": msg});
     let tmp = dir.join(format!("{name}.tmp"));
     let _ = std::fs::create_dir_all(&dir)
         .and_then(|()| std::fs::write(&tmp, saved.to_string()))
         .and_then(|()| std::fs::rename(&tmp, dir.join(format!("{name}.json"))));
 }
 
-/// 上次的结果，标上 `old`。换了版本或语言的不用。
+/// 上次的结果，标上 `old`。换了版本的不用。
 fn recall(env: &Env, name: &str) -> Option<Value> {
     let bytes = std::fs::read(env.data_dir.join("上次结果").join(format!("{name}.json"))).ok()?;
     let mut saved: Value = serde_json::from_slice(&bytes).ok()?;
-    if saved["version"] != env!("CARGO_PKG_VERSION") || saved["lang"] != pick("zh", "en") {
+    if saved["version"] != env!("CARGO_PKG_VERSION") {
         return None;
     }
     let mut msg = saved["msg"].take();

@@ -3,6 +3,7 @@
 use crate::access::{self, Blocked};
 use crate::env::Env;
 use crate::fsx::{self, Usage};
+use crate::i18n::{Words, both};
 use crate::inuse::InUse;
 use crate::keep::{self, KeepList};
 use crate::rescue::{self, Outcomes};
@@ -30,7 +31,7 @@ pub enum Status {
     /// 要先退出某个应用。
     NeedsQuit(String),
     /// 有不能丢的内容。
-    Protected(String),
+    Protected(Words),
     /// 只提示。
     Keep,
     /// 你设了"以后别清"。
@@ -56,7 +57,7 @@ impl Status {
             Status::Recent => crate::tr!("最近还在用", "Used recently"),
             Status::InUse => crate::tr!("有程序在用", "In use by a program"),
             Status::NeedsQuit(app) => crate::tr!("退出 {app} 后可清", "Quit {app} first"),
-            Status::Protected(why) => why.clone(),
+            Status::Protected(why) => why.now().to_owned(),
             Status::Keep => crate::tr!("只提示", "Listed only"),
             Status::Kept => crate::tr!("你设了以后别清", "You chose to never clean this"),
         }
@@ -181,7 +182,7 @@ struct Found {
     project: Option<PathBuf>,
     usage: Usage,
     outcomes: Option<Outcomes>,
-    blocker: Option<String>,
+    blocker: Option<Words>,
 }
 
 /// 第几条规则、路径、同名目录，以及所在的项目和它最近一次改动。
@@ -305,8 +306,8 @@ fn status_of(env: &Env, rule: &Rule, f: &Found, inuse: &InUse) -> Status {
         return Status::Keep;
     }
     let all = || std::iter::once(&f.path).chain(&f.extra);
-    if let Some(why) = all().find_map(|p| safety::check(env, rule, p).err()) {
-        return Status::Protected(why);
+    if let Some(p) = all().find(|p| safety::check(env, rule, p).is_err()) {
+        return Status::Protected(both(|| safety::check(env, rule, p).err().unwrap_or_default()));
     }
     if let Some(app) = rule.quit.iter().find(|a| inuse.app_running(a)) {
         return Status::NeedsQuit(app.trim_end_matches(".app").to_owned());
@@ -315,7 +316,7 @@ fn status_of(env: &Env, rule: &Rule, f: &Found, inuse: &InUse) -> Status {
         return Status::InUse;
     }
     if f.usage.unreadable > 0 {
-        return Status::Protected(crate::tr!("有内容没有权限读取", "Some of it can't be read"));
+        return Status::Protected(crate::words!("有内容没有权限读取", "Some of it can't be read"));
     }
     if is_recent(env, rule, f.usage.newest) {
         // 依赖、缓存这类能重新生成，磁盘不够时让用户自己决定。

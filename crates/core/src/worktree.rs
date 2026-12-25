@@ -1,6 +1,7 @@
 //! Git 工作树：找出来，并判断能不能安全移除。
 
 use crate::env::Env;
+use crate::i18n::Words;
 use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -117,29 +118,32 @@ pub fn list(repo: &Path) -> Vec<PathBuf> {
 }
 
 /// 不能移除的原因；可以移除时返回 None。
-pub fn blocker(wt: &Path) -> Option<String> {
+pub fn blocker(wt: &Path) -> Option<Words> {
     let link = fs::read_to_string(wt.join(".git")).ok()?;
     let gitdir = PathBuf::from(link.trim().strip_prefix("gitdir: ").unwrap_or_default());
     let gitdir = if gitdir.is_absolute() { gitdir } else { wt.join(gitdir) };
     if !gitdir.is_dir() {
-        return Some(crate::tr!(
+        return Some(crate::words!(
             "原来的仓库挪了位置，Git 认不出它",
             "Its repository has moved, so Git no longer knows it"
         ));
     }
     if gitdir.join("locked").exists() {
-        return Some(crate::tr!(
+        return Some(crate::words!(
             "被锁定，可能有会话在用",
             "Locked. A session may be using it"
         ));
     }
     let status = match git(wt, &["status", "--porcelain", "--ignored"]) {
         Ok(s) => s,
-        Err(e) => return Some(crate::tr!("Git 读不出状态：{e}", "Git can't read its status: {e}")),
+        Err(e) => return Some(crate::words!("Git 读不出状态：{e}", "Git can't read its status: {e}")),
     };
     let changed = status.lines().filter(|l| !l.starts_with("!!")).count();
     if changed > 0 {
-        return Some(crate::tr!("有 {changed} 处改动没提交", "{changed} uncommitted changes"));
+        return Some(crate::words!(
+            "有 {changed} 处改动没提交",
+            "{changed} uncommitted changes"
+        ));
     }
     let only_here: Vec<&str> = status
         .lines()
@@ -148,7 +152,7 @@ pub fn blocker(wt: &Path) -> Option<String> {
         .filter(|p| !p.split('/').any(|s| REBUILDABLE.contains(&s)))
         .collect();
     if let Some(first) = only_here.first() {
-        return Some(crate::tr!(
+        return Some(crate::words!(
             "有 {} 个没进 Git 的文件，如 {first}",
             "{} files not in Git, such as {first}",
             only_here.len()
@@ -156,14 +160,17 @@ pub fn blocker(wt: &Path) -> Option<String> {
     }
     match git(wt, &["branch", "--all", "--contains", "HEAD", "--format=%(refname)"]) {
         Ok(b) if b.lines().any(|l| l.starts_with("refs/")) => None,
-        _ => Some(crate::tr!("有提交不在任何分支上", "Has commits that are on no branch")),
+        _ => Some(crate::words!(
+            "有提交不在任何分支上",
+            "Has commits that are on no branch"
+        )),
     }
 }
 
 /// 移除工作树目录，分支保留。不带 --force，有改动时 Git 自己也会拒绝。
 pub fn remove(wt: &Path) -> Result<(), String> {
     if let Some(why) = blocker(wt) {
-        return Err(why);
+        return Err(why.now().to_owned());
     }
     let common = git(wt, &["rev-parse", "--path-format=absolute", "--git-common-dir"])?;
     let path = wt.to_string_lossy();

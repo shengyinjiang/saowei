@@ -1,5 +1,7 @@
 //! 界面语言：简体中文和英文。默认跟随系统，可以在扫尾里手动选，也可以用 SAOWEI_LANG=zh 或 en 临时指定。
 
+use serde::Serialize;
+use std::cell::Cell;
 use std::fs;
 use std::path::PathBuf;
 use std::process::Command;
@@ -7,8 +9,36 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 static ENGLISH: AtomicBool = AtomicBool::new(false);
 
+thread_local! {
+    /// 只在 `both` 里用：临时换一种语言，不影响别的线程。
+    static FORCED: Cell<Option<bool>> = const { Cell::new(None) };
+}
+
 pub fn english() -> bool {
-    ENGLISH.load(Ordering::Relaxed)
+    FORCED.get().unwrap_or_else(|| ENGLISH.load(Ordering::Relaxed))
+}
+
+/// 两种语言各存一份的句子。换语言时直接换着显示，不用重新扫描。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Words {
+    pub zh: String,
+    pub en: String,
+}
+
+impl Words {
+    pub fn now(&self) -> &str {
+        pick(&self.zh, &self.en)
+    }
+}
+
+/// 把同一句话用两种语言各写一遍。
+pub fn both(write: impl Fn() -> String) -> Words {
+    let old = FORCED.replace(Some(false));
+    let zh = write();
+    FORCED.set(Some(true));
+    let en = write();
+    FORCED.set(old);
+    Words { zh, en }
 }
 
 pub fn set_english(on: bool) {
@@ -110,4 +140,10 @@ macro_rules! tr {
     ($zh:literal, $en:literal $(, $arg:expr)* $(,)?) => {
         if $crate::i18n::english() { format!($en $(, $arg)*) } else { format!($zh $(, $arg)*) }
     };
+}
+
+/// 和 `tr!` 一样，但两种语言都写好：返回 `Words`。
+#[macro_export]
+macro_rules! words {
+    ($($t:tt)*) => { $crate::i18n::both(|| $crate::tr!($($t)*)) };
 }

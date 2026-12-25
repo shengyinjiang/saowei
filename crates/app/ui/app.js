@@ -45,6 +45,7 @@ const LEVEL = {
   get confirm() { return L('要你看', 'Review'); },
   get keep() { return L('只提示', 'Listed only'); },
 };
+const partName = (p) => ({ app: L('应用本身', 'The app'), data: L('数据', 'Data'), cache: L('缓存', 'Caches'), log: L('日志', 'Logs'), settings: L('设置', 'Settings'), startup: L('自动运行', 'Startup') })[p.kind];
 const state = { report: null, growth: null, icons: {}, stash: [], log: [], auto: { on: false, allowed: false }, picked: new Set(), chosen: new Set(), apps: null, listed: new Map(), busy: true, stale: false, view: 'home' };
 
 const describe = (r) => (EN ? `${r.why_en}${r.level === 'keep' ? ' ' : ' After cleaning: '}${r.effect_en}` : `${r.why}${r.level === 'keep' ? '' : '清掉后：'}${r.effect}`);
@@ -58,7 +59,7 @@ const bytes = (i) => i.bytes;
 const ruleOf = (i) => state.rules.get(i.rule);
 const statusText = (s) => ({
   ready: L('可以清', 'Can be cleaned'), has_outcome: L('里面有成果', 'Holds your work'), active: L('最近用过', 'Used recently'), recent: L('最近还在用', 'Used recently'),
-  in_use: L('有程序在用', 'In use by a program'), needs_quit: L(`退出 ${s.text} 后可清`, `Quit ${s.text} first`), protected: s.text, keep: L('只提示', 'Listed only'), kept: L('你设了以后别清', 'You chose to never clean this'),
+  in_use: L('有程序在用', 'In use by a program'), needs_quit: L(`退出 ${s.text} 后可清`, `Quit ${s.text} first`), protected: L(s.text?.zh, s.text?.en), keep: L('只提示', 'Listed only'), kept: L('你设了以后别清', 'You chose to never clean this'),
 })[s.kind];
 
 window.saowei = {
@@ -100,8 +101,7 @@ window.saowei = {
       EN = m.lang === 'en';
       CHOICE = m.choice;
       applyLang();
-      // 不能清的原因是内核按当时的语言写的，换语言后重新扫一遍。
-      scan();
+      render();
     } else if (m.type === 'update') {
       state.checking = false;
       if (state.view === 'settings') render();
@@ -818,7 +818,7 @@ function appRow(a) {
         el('span', { className: 'soft r', 'data-tip': L('上次使用', 'Last used') }, ago(a.used)),
         el('b', less ? { className: 'r', 'data-tip': L('有的没权限读，实际更多', 'Some can\'t be read, so it\'s larger') } : { className: 'r' }, `${size(a.bytes)}${less ? '+' : ''}`), glyph(open ? 'chevron-down' : 'chevron-right'))),
     open ? el('div', { className: `inside${state.fresh === key ? ' fresh' : ''}` }, el('div', { className: 'items' }, ...a.parts.map((p) => el('div', { className: 'line part' },
-      partCheck([p], `${p.label} ${p.shown}`), el('span', {}, p.label), pathText(p.shown), el('span', { className: 'r' }, `${size(p.bytes)}${p.partial ? '+' : ''}`),
+      partCheck([p], `${partName(p)} ${p.shown}`), el('span', {}, partName(p)), pathText(p.shown), el('span', { className: 'r' }, `${size(p.bytes)}${p.partial ? '+' : ''}`),
       button('folder-open', L('在访达中显示', 'Show in Finder'), () => send({ cmd: 'reveal', id: p.id })))))) : null);
 }
 /** 连应用本身一起移走的才叫卸载；只勾了缓存、设置的，叫清理。 */
