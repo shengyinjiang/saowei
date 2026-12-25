@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- The total inside an agent's page now matches the one in the list. The app itself and other data that Saowei doesn't clean have their own rows.
+
 ## [26.1225.5] - 2026-12-25
 
 ### Fixed
