@@ -1,38 +1,145 @@
-# 扫尾
+# Saowei
 
-清理 AI Agent 留在 Mac 上的垃圾数据。支持 Claude（命令行和桌面端）、Codex、Antigravity（agy）、WorkBuddy、豆包、Cursor、通义灵码、ego lite，以及它们共用的开发缓存。
+**English** | [简体中文](README.zh-CN.md)
 
-用 Rust 写成，只支持 macOS 14 以上。不联网，不收集任何数据。界面有简体中文和英文，跟随系统语言。
+Saowei (扫尾, "tidying up at the end") cleans up what AI agents leave behind on a Mac: session scratch folders, old program versions, update installers, conversation logs, abandoned Git worktrees, and dependencies in projects nobody has touched for a month.
 
-*Saowei cleans up what AI agents leave behind on a Mac. The app and the command-line tool are available in Simplified Chinese and English and follow the system language.*
+It answers three questions: which agent is using the space, what can go, and how much was added since yesterday.
 
-## 使用
+Saowei is a small Mac app plus a command-line tool, written in Rust. It needs macOS 14 or later. The interface is in English and Simplified Chinese.
 
-双击 `dist/扫尾.app` 打开界面。也可以用命令行：
+## Status
+
+This is version 0.1, an early release. Please read this before you use it:
+
+- It has only been used on the author's own Mac.
+- There is no download yet. You build it yourself.
+- The app isn't signed with an Apple developer certificate or notarized.
+- It moves and deletes files. Preview first, and keep a backup of anything you can't lose.
+
+## What it covers
+
+| Agent | Examples of what it finds |
+|---|---|
+| Claude (command line and desktop) | Session scratch folders, old versions, MCP logs, caches, old conversations |
+| Codex | Plugin install leftovers, old background service versions, generated images, old conversations |
+| Antigravity (agy) | Editor caches, update installers, the full backup made before an upgrade |
+| WorkBuddy | Update leftovers, backups of the old version, logs |
+| Doubao | Update installers, logs, caches |
+| Cursor | Editor caches, logs, old command-line versions |
+| Lingma | Old versions, temporary files, code indexes |
+| ego lite | Browser caches |
+| Projects the agents worked in | Abandoned Git worktrees, dependencies and build output in idle projects, test screenshots, large folders not in Git |
+| Shared developer caches | npm, npx, Bun and pip downloads |
+
+Saowei finds your projects by reading the agents' own records. It doesn't search the whole disk.
+
+Every rule is in [`rules.toml`](crates/core/rules/rules.toml). For a readable list, run `saowei rules --md`.
+
+## Safety principles
+
+1. **Only report space you will really get back.** APFS clones look large but free nothing when deleted. Saowei reads how much space each file holds on its own, and counts hard links once.
+2. **Leave alone what is in use.** Anything a program has open, anything changed recently, and anything whose app is still running is skipped. If Saowei can't tell, it treats the item as in use.
+3. **Rescue your work first.** Scratch folders that hold reports, videos or documents aren't selected by default. Saowei can copy those files to `~/Saowei Archive` first and compare them byte by byte. If the copy fails, the folder isn't cleaned.
+4. **What you clean can be put back, and everything is logged.** Cleaned items move to a holding area instead of being deleted. If the log can't be written, nothing is touched.
+
+Three cases can't be undone from the holding area:
+
+- **Git worktrees** are removed with `git worktree remove`. The branch stays, so you can check it out again. Worktrees with uncommitted changes, files that exist only there, or commits on no branch are skipped.
+- **"Delete now"** in the app, or `--now` on the command line, skips the 3-day hold.
+- Items whose hold has expired, and items you empty from the holding area yourself, are gone.
+
+Every item is checked during the scan and again just before cleaning. A fixed list of protected places, including keys, sign-ins, agent settings, skills and memory, can't be deleted even if a rule is wrong.
+
+## Three levels
+
+| Level | Meaning | Selected by default | When cleaned |
+|---|---|---|---|
+| **Safe** | Rebuilt automatically, or known to be useless | Yes | Held for 3 days, then deleted |
+| **Review** | May still be useful, such as old conversations or images | No | Held until you empty the holding area |
+| **Listed only** | Deleting it breaks something, or it is your data | Can't be selected | Never cleaned |
+
+Items in the holding area still take up disk space until they are deleted. Expired items are deleted the next time you scan in the app or when daily cleaning runs.
+
+## Build
+
+You need:
+
+- Rust 1.92 or later
+- Apple's command-line tools (`xcode-select --install`). The full Xcode isn't needed.
 
 ```bash
-saowei scan                      # 扫描，只看不删
-saowei clean                     # 预览会清掉什么
-saowei clean --yes               # 清掉"放心清"的内容，先暂存 3 天
-saowei clean --rule codex-image  # 预览某一条规则
-saowei stash                     # 查看暂存区
-saowei log                       # 清理记录：哪天动了什么
-saowei growth                    # 和一天前比，谁多用了多少
-```
-
-命令行程序在应用里面：`dist/扫尾.app/Contents/MacOS/saowei`。
-
-## 自己编译
-
-需要 Rust 和苹果命令行工具（`xcode-select --install`），不需要 Xcode。
-
-```bash
-cargo test
 scripts/package.sh
 ```
 
-## 文档
+This creates `dist/扫尾.app`. Open it from Finder. It shows up as Saowei when your Mac is in English.
 
-- [设计](docs/设计.md)：分级、安全规则、代码结构、界面和图标
-- [规划](docs/规划.md)：已经做了什么，后面做什么
-- [清理清单](docs/清理清单.md)：每个 Agent 清什么、不清什么（由规则文件生成）
+The command-line tool is inside the app, at `dist/扫尾.app/Contents/MacOS/saowei`. The examples below assume `saowei` is on your `PATH`.
+
+## Command line
+
+Nothing is cleaned unless you add `--yes`.
+
+```bash
+saowei scan                      # See what is there. --all lists every item, --json prints JSON
+saowei clean                     # Preview what would be cleaned
+saowei clean --yes               # Clean the Safe items and hold them for 3 days
+saowei clean --agent claude      # Preview one agent
+saowei clean --rule codex-image  # Preview one rule. Review items must be named this way
+saowei stash                     # Show the holding area
+saowei stash restore <id>        # Put an item back
+saowei stash empty --yes         # Empty the holding area. This can't be undone
+saowei log                       # What was touched, and when
+saowei growth                    # What each agent added since about a day ago
+saowei rules                     # List every rule
+```
+
+Two more options for `clean`:
+
+- `--rescue` copies reports, videos and other work to `~/Saowei Archive` first.
+- `--now` deletes Safe items right away instead of holding them.
+
+`saowei auto` is the command the daily schedule runs. It cleans without asking, so you don't normally run it yourself.
+
+## Daily cleaning
+
+Daily cleaning is off by default, and you can only turn it on in the app after cleaning once by hand. It runs at 12:30, deletes expired items, moves Safe items to the holding area, and sends a notification. It never touches Review items. If more than 20G would be cleaned at once, it stops and asks you to look first.
+
+## Language
+
+Saowei follows the system language. You can choose another one in the app or on the command line:
+
+```bash
+saowei lang         # Show the current setting
+saowei lang en      # English
+saowei lang zh      # Simplified Chinese
+saowei lang system  # Follow macOS
+```
+
+To switch for a single command, set `SAOWEI_LANG` to `en` or `zh`.
+
+## Privacy
+
+Saowei makes no network connections and collects no data. Its holding area, cleaning log, usage history and settings stay on your Mac, in `~/Library/Application Support/Saowei`.
+
+To find projects and check what is in use, it reads the agents' local records, the list of running programs and the files they have open. None of this leaves your Mac.
+
+## Documentation
+
+The design documents are in Chinese:
+
+- [Design](docs/设计.md): levels, safety checks, code structure, interface
+- [Roadmap](docs/规划.md): what is done and what may come next
+- [Cleaning list](docs/清理清单.md): what is cleaned for each agent, generated from the rules
+
+See the [changelog](CHANGELOG.md) for what has changed.
+
+## Contributing
+
+Bug reports and new rules are welcome. Start with [CONTRIBUTING.md](CONTRIBUTING.md). Report security problems privately, as described in [SECURITY.md](SECURITY.md).
+
+## License
+
+Saowei is released under the [MIT License](LICENSE). The interface icons come from [Phosphor Icons](https://phosphoricons.com), also under the MIT License: see [`assets/PHOSPHOR-LICENSE`](assets/PHOSPHOR-LICENSE).
+
+Saowei is an independent project. It isn't affiliated with the makers of the agents it supports.

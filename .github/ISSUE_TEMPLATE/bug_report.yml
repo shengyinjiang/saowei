@@ -1,0 +1,74 @@
+name: Bug report / 报告问题
+description: Something doesn't work, or something was cleaned that shouldn't have been. / 功能不正常，或清掉了不该清的东西。
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Write in English or Chinese. Please remove user names, project names and conversations from paths, logs and screenshots.
+        中文或英文都可以。请先去掉路径、日志和截图里的用户名、项目名和对话内容。
+
+        **Something you need was cleaned?** Look in the holding area first: `saowei stash`, then `saowei stash restore <id>`.
+        **清掉了还要用的东西？** 先看暂存区：运行 `saowei stash`，再运行 `saowei stash restore <编号>` 放回原处。
+  - type: dropdown
+    id: loss
+    attributes:
+      label: Was anything lost? / 有没有丢东西？
+      options:
+        - No / 没有
+        - Cleaned by mistake, but I got it back / 误清了，已经找回
+        - Cleaned by mistake and can't be recovered / 误清了，找不回来
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened / 发生了什么
+      description: Also say what you expected. / 也写上你原本以为会怎样。
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce / 怎么重现
+      placeholder: |
+        1.
+        2.
+    validations:
+      required: true
+  - type: input
+    id: rule
+    attributes:
+      label: Rule / 相关规则
+      description: If you know it, such as `codex-image`. Run `saowei rules` to list them. / 知道的话写上，如 `codex-image`。运行 `saowei rules` 可以查看。
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where / 在哪里遇到的
+      options:
+        - App / 应用
+        - Command line / 命令行
+        - Daily cleaning / 每天自动清理
+        - Build / 编译
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Saowei version or commit / 扫尾的版本或提交编号
+      placeholder: 0.1.0, 3c6237e
+    validations:
+      required: true
+  - type: input
+    id: macos
+    attributes:
+      label: macOS version and chip / macOS 版本和芯片
+      placeholder: macOS 14.5, Apple silicon
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Output / 输出内容
+      description: Error messages, or the matching lines from `saowei log`. / 报错信息，或 `saowei log` 里相关的几行。
+      render: text
