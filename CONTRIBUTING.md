@@ -100,10 +100,10 @@ SAOWEI_LANG=zh cargo run -q -p saowei-cli -- rules --md > docs/清理清单.md
 
 This is the same as `saowei rules --md > docs/清理清单.md` with the language set to Chinese.
 
-Then update the English version, `docs/rules.md`. Its first line links to the Chinese one:
+Then update the English version, `docs/rules.md`. It links to the Chinese one at the top:
 
 ```bash
-{ printf '[简体中文](清理清单.md)\n\n'; SAOWEI_LANG=en cargo run -q -p saowei-cli -- rules --md; } > docs/rules.md
+SAOWEI_LANG=en cargo run -q -p saowei-cli -- rules --md > docs/rules.md
 ```
 
 ## Before you open a pull request
@@ -209,7 +209,7 @@ SAOWEI_LANG=zh cargo run -q -p saowei-cli -- rules --md > docs/清理清单.md
 再更新英文版 `docs/rules.md`，它的第一行是指向中文版的链接：
 
 ```bash
-{ printf '[简体中文](清理清单.md)\n\n'; SAOWEI_LANG=en cargo run -q -p saowei-cli -- rules --md; } > docs/rules.md
+SAOWEI_LANG=en cargo run -q -p saowei-cli -- rules --md > docs/rules.md
 ```
 
 ## 提交 PR 之前

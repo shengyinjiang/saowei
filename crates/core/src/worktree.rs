@@ -6,13 +6,11 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-/// 没进 Git 也不要紧的东西：装出来的依赖、编译结果。
-const REBUILDABLE: &[&str] = &[
+/// 没进 Git 也不要紧的东西：装出来的依赖和编译缓存。
+/// 不含 `dist`、`build`、`out`：那里可能有打好的安装包或导出的成品，而工作树移除后找不回来。
+pub const REBUILDABLE: &[&str] = &[
     "node_modules",
-    "dist",
-    "build",
     "target",
-    "out",
     "coverage",
     "__pycache__",
     "miniprogram_npm",
@@ -102,15 +100,20 @@ pub fn discover(env: &Env) -> Vec<PathBuf> {
         }
     }
     for repo in repos {
-        let list = git(&repo, &["worktree", "list", "--porcelain"]).unwrap_or_default();
-        found.extend(
-            list.lines()
-                .filter_map(|l| l.strip_prefix("worktree "))
-                .map(PathBuf::from)
-                .filter(|p| p.starts_with(&env.home) && p.join(".git").is_file()),
-        );
+        found.extend(list(&repo).into_iter().filter(|p| p.starts_with(&env.home)));
     }
     found.into_iter().collect()
+}
+
+/// 一个项目登记过的工作树，不含主目录自己。
+pub fn list(repo: &Path) -> Vec<PathBuf> {
+    git(repo, &["worktree", "list", "--porcelain"])
+        .unwrap_or_default()
+        .lines()
+        .filter_map(|l| l.strip_prefix("worktree "))
+        .map(PathBuf::from)
+        .filter(|p| p.join(".git").is_file())
+        .collect()
 }
 
 /// 不能移除的原因；可以移除时返回 None。

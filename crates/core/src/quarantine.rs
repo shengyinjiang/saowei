@@ -79,7 +79,8 @@ pub fn put(env: &Env, item: &Item, rule_name: &str, auto: bool) -> Result<String
     fs::create_dir_all(&dir).map_err(|e| crate::tr!("建不了暂存目录：{e}", "Can't create the holding folder: {e}"))?;
     // 先写说明再挪，中途断电也知道东西原来在哪。
     let info = serde_json::to_vec_pretty(&entry).map_err(|e| e.to_string())?;
-    fs::write(dir.join("info.json"), info).map_err(|e| format!("写不了暂存说明：{e}"))?;
+    fs::write(dir.join("info.json"), info)
+        .map_err(|e| crate::tr!("写不了暂存说明：{e}", "Can't write the holding note: {e}"))?;
     for (i, src) in entry.from.iter().enumerate() {
         if let Err(e) = fs::rename(src, dir.join(i.to_string())) {
             for (j, done) in entry.from.iter().enumerate().take(i) {

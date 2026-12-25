@@ -307,19 +307,23 @@ function agentPage(id) {
   const rules = state.report.rules.filter((r) => r.agent === id).map((rule) => ({ rule, items: mine.filter((i) => i.rule === rule.id) })).filter((g) => g.items.length);
   const can = (g) => sum(g.items.filter(cleanable), free);
   rules.sort((a, b) => can(b) - can(a) || sum(b.items, bytes) - sum(a.items, bytes));
-  const open = rules.find((g) => g.rule.id === state.tile);
   const spaces = state.report.workspaces.filter((w) => id === 'workspace' || w.agents.includes(id));
+  // 没有工作目录可列的页面，直接打开第一个方块，下面不留空白。
+  const open = rules.find((g) => g.rule.id === state.tile) || (spaces.length ? null : rules[0]);
+  // 同一页里图标重复时，方块下面写上名称，否则分不清。
+  const seen = new Map();
+  rules.forEach((g) => seen.set(ruleIcon(g.rule), (seen.get(ruleIcon(g.rule)) || 0) + 1));
   const grew = state.growth?.agents[id] || 0;
   return el('div', {},
     el('div', { className: 'head' }, icon(id), el('h1', {}, agentName(id)), el('span', { className: 'gap' }),
       grew > 100 * 2 ** 20 ? el('span', { className: 'chip', 'data-tip': `${L('新增', 'Added')}\n${L(`和 ${when(state.growth.since)} 比`, `Compared with ${when(state.growth.since)}`)}` }, glyph('trending-up'), size(grew)) : null,
       el('span', { className: 'can', 'data-tip': id === 'workspace' ? L('现在能清', 'Cleanable now') : L('现在能清\n只算上面这些方块，不含下面的工作目录', 'Cleanable now\nThe tiles above only, not the projects below') }, size(sum(rules, can))),
       el('span', { className: 'soft', 'data-tip': L('一共占用', 'Total size') }, size(agentSize(id)))),
-    el('div', { className: 'tiles' }, ...rules.map((g) => tile(g, can(g)))),
+    el('div', { className: 'tiles' }, ...rules.map((g) => tile(g, can(g), g === open, seen.get(ruleIcon(g.rule)) > 1))),
     open ? ruleList(open) : spaceList(spaces, id));
 }
 /** 方块只负责"打开看"。颜色表示这一类有没有被选上。 */
-function tile({ rule, items: list }, can) {
+function tile({ rule, items: list }, can, isOpen, named) {
   const keep = rule.level === 'keep';
   const total = sum(list, bytes);
   const good = list.filter(cleanable);
@@ -334,10 +338,10 @@ function tile({ rule, items: list }, can) {
   const tip = [`${nameOf(rule)}${L('（', ' (')}${LEVEL[rule.level]}${L('）', ')')}`, describe(rule),
     keep ? '' : L(`能清 ${size(can)}，共 ${size(total)}`, `${size(can)} cleanable of ${size(total)}`), why, picked, L('点一下，看里面有什么', 'Click to see what is inside')].filter(Boolean).join('\n');
   const mark = keep ? 'lock' : !good.length ? 'clock' : on ? 'check' : null;
-  const cls = ['tile', keep || !good.length ? 'off' : '', on && on === good.length ? 'on' : on ? 'some' : '', state.tile === rule.id ? 'open' : ''].join(' ');
+  const cls = ['tile', keep || !good.length ? 'off' : '', on && on === good.length ? 'on' : on ? 'some' : '', isOpen ? 'open' : '', named ? 'named' : ''].join(' ');
   return el('div', { className: cls },
-    el('button', { 'data-tip': tip, 'aria-label': tip, 'aria-expanded': String(state.tile === rule.id), onclick: () => { state.tile = state.tile === rule.id ? null : rule.id; state.fresh = rule.id; render(); } },
-      glyph(ruleIcon(rule)), el('span', {}, size(good.length ? can : total))),
+    el('button', { 'data-tip': tip, 'aria-label': tip, 'aria-expanded': String(isOpen), onclick: () => { state.tile = isOpen ? null : rule.id; state.fresh = rule.id; render(); } },
+      glyph(ruleIcon(rule)), el('span', {}, size(good.length ? can : total)), named ? el('small', {}, nameOf(rule)) : null),
     mark ? glyph(mark) : null);
 }
 function check(list, label) {

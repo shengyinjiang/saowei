@@ -166,4 +166,6 @@ dialog[open] { animation: pop .18s ease-out; }
 #tip { transition: opacity .12s; }
 .choice { display: flex; align-items: center; justify-content: space-between; width: 100%; padding: 8px 10px; border-radius: 7px; }
 .choice:hover { background: var(--pick); } .choice .glyph { color: var(--blue); width: 16px; height: 16px; }
+.tiles:has(.named) .tile > button { height: 100px; justify-content: flex-start; padding: 22px 0 0; gap: 5px; }
+.tile small { max-width: 78px; font-size: 10.5px; font-weight: 400; color: var(--soft); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }

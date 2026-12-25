@@ -403,7 +403,7 @@ fn worktrees() {
     let lab = Lab::new(10);
     let repo = lab.env.home.join("work/repo");
     write(&repo.join("a.txt"), "a");
-    write(&repo.join(".gitignore"), "node_modules\n.env\n");
+    write(&repo.join(".gitignore"), "node_modules\n.env\ndist\n");
     git(&repo, &["init", "-q"]);
     git(&repo, &["add", "."]);
     git(&repo, &["commit", "-qm", "1"]);
@@ -418,6 +418,12 @@ fn worktrees() {
         &["worktree", "add", "-q", "-b", "outside", outside.to_str().unwrap()],
     );
     write(&wt("clean").join("node_modules/x/i.js"), "x");
+    // 打包成品没进 Git，移除工作树后找不回来，所以不能移除。
+    git(
+        &repo,
+        &["worktree", "add", "-q", "-b", "built", wt("built").to_str().unwrap()],
+    );
+    write(&wt("built").join("dist/安装包.dmg"), "成品");
     write(&wt("dirty").join("a.txt"), "改了");
     write(&wt("secret").join(".env"), "K=1");
     git(&wt("loose"), &["checkout", "-q", "--detach"]);
@@ -431,7 +437,7 @@ fn worktrees() {
     assert_eq!(item(&r, &wt("clean")).status, Status::Ready);
     assert_eq!(item(&r, &outside).status, Status::Ready);
     assert!(r.items.iter().all(|i| i.path != repo));
-    for n in ["dirty", "secret", "loose"] {
+    for n in ["dirty", "secret", "loose", "built"] {
         assert!(matches!(item(&r, &wt(n)).status, Status::Protected(_)), "{n}");
     }
     let s = lab.clean(&r, item(&r, &wt("clean")), false);
@@ -489,6 +495,57 @@ fn active_project_keeps_its_dependencies() {
         &format!(r#"{{"projects":{{"{}":{{}}}}}}"#, repo.display()),
     );
     assert_eq!(item(&lab.scan(), &repo.join("node_modules")).status, Status::Recent);
+}
+
+#[test]
+fn work_in_a_worktree_keeps_the_main_project_active() {
+    // 时间拨快 60 天：主项目和它的工作树都闲置了，依赖可以清。
+    let lab = Lab::new(60);
+    let repo = lab.env.home.join("work/site");
+    write(&repo.join("package.json"), "{}");
+    write(&repo.join(".gitignore"), "node_modules\n");
+    write(&repo.join("node_modules/x/i.js"), "x");
+    git(&repo, &["init", "-q"]);
+    git(&repo, &["add", "."]);
+    git(&repo, &["commit", "-qm", "1"]);
+    let outside = lab.env.home.join("work/site-wt");
+    git(
+        &repo,
+        &["worktree", "add", "-q", "-b", "task", outside.to_str().unwrap()],
+    );
+    lab.home(
+        ".claude.json",
+        &format!(r#"{{"projects":{{"{}":{{}}}}}}"#, repo.display()),
+    );
+    let deps = repo.join("node_modules");
+    assert_eq!(item(&lab.scan(), &deps).status, Status::Ready);
+
+    // 只在工作树里改了文件，主项目没动：主项目也算还在用，依赖不能清。
+    let just_now = std::time::UNIX_EPOCH + std::time::Duration::from_secs(lab.env.now as u64);
+    fs::File::options()
+        .write(true)
+        .open(outside.join("package.json"))
+        .unwrap()
+        .set_modified(just_now)
+        .unwrap();
+    assert_eq!(item(&lab.scan(), &deps).status, Status::Recent);
+}
+
+#[test]
+fn virtualenv_without_a_manifest_is_left_alone() {
+    let lab = Lab::new(60);
+    let (a, b) = (lab.env.home.join("work/a"), lab.env.home.join("work/b"));
+    write(&a.join(".venv/pyvenv.cfg"), "home = x");
+    write(&a.join("main.py"), "x");
+    write(&b.join(".venv/pyvenv.cfg"), "home = x");
+    write(&b.join("requirements.txt"), "x");
+    lab.home(
+        ".claude.json",
+        &format!(r#"{{"projects":{{"{}":{{}},"{}":{{}}}}}}"#, a.display(), b.display()),
+    );
+    let r = lab.scan();
+    assert!(r.items.iter().all(|i| i.path != a.join(".venv")));
+    assert!(item(&r, &b.join(".venv")).preselect);
 }
 
 #[test]

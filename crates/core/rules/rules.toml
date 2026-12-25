@@ -731,8 +731,8 @@ level = "confirm"
 idle_hours = 48
 why = "Agent 为每个任务复制一份代码。任务做完，目录通常还留着。"
 why_en = "Agents copy the code for each task. The folder usually stays after the task is done."
-effect = "删除目录，保留分支，随时能重新检出。有未提交改动或独有文件的不会动。"
-effect_en = "The folder is removed and the branch is kept, so you can check it out again. Worktrees with uncommitted changes or files that exist only there are kept."
+effect = "删除目录，保留分支，随时能重新检出。这一步不进暂存区，不能撤销。有未提交改动或独有文件（包括打包成品）的不会动。"
+effect_en = "The folder is removed and the branch is kept, so you can check it out again. This does not go through the holding area and can't be undone. Worktrees with uncommitted changes or files that exist only there, including build output, are kept."
 
 [[rule]]
 id = "ws-deps"
@@ -746,8 +746,8 @@ level = "safe"
 idle_hours = 720
 why = "装出来或编译出来的东西，一个项目常有几百兆。"
 why_en = "Installed or compiled files, often hundreds of megabytes per project."
-effect = "再打开这个项目时，要重新安装依赖。"
-effect_en = "Reinstall dependencies when you open the project again."
+effect = "再打开这个项目时，要重新安装依赖。直接在依赖目录里改过的内容会丢。"
+effect_en = "Reinstall dependencies when you open the project again. Edits made directly inside a dependency folder are lost."
 
 [[rule]]
 id = "ws-test"
@@ -759,6 +759,7 @@ base = "{home}"
 paths = [".playwright-mcp", "test-results", "playwright-report", "coverage", "__pycache__", ".pytest_cache", ".ruff_cache", ".mypy_cache"]
 level = "safe"
 idle_hours = 168
+rescue = true
 why = "Agent 测试网页和代码时自动存的。"
 why_en = "Saved automatically when agents test pages and code."
 effect = "看不到旧的测试截图和报告。"

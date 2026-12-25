@@ -30,3 +30,8 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace
+      - name: 清理清单的中英文版都要和规则一致
+        run: |
+          SAOWEI_LANG=zh cargo run -q -p saowei-cli -- rules --md > docs/清理清单.md
+          SAOWEI_LANG=en cargo run -q -p saowei-cli -- rules --md > docs/rules.md
+          git diff --exit-code -- docs

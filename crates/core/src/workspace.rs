@@ -107,8 +107,19 @@ fn usable(env: &Env, p: &Path) -> bool {
         .next()
         .map(|c| c.as_os_str().to_string_lossy().into_owned())
         .unwrap_or_default();
-    let shallow = rest.components().count() < 2
-        && ["Documents", "Desktop", "Downloads", "Library", "work"].contains(&first.as_str());
+    // 直接放在用户目录下的文件夹（~/work、~/code、~/Documents 这类）通常是放项目的地方，
+    // 不是项目本身，除非它自己就是一个项目。
+    let is_project = [
+        ".git",
+        "package.json",
+        "Cargo.toml",
+        "pyproject.toml",
+        "go.mod",
+        "pom.xml",
+    ]
+    .iter()
+    .any(|f| p.join(f).exists());
+    let shallow = rest.components().count() < 2 && !is_project;
     !(first.is_empty() || first.starts_with('.') || first == "Library" || shallow)
 }
 
@@ -136,7 +147,7 @@ pub fn scan(env: &Env, set: &RuleSet, auto: &[(PathBuf, String)]) -> (Vec<Worksp
                         shown: env.display(root),
                         agents: agents.iter().cloned().collect(),
                         bytes: usage.bytes + left.iter().map(|(_, b)| b).sum::<u64>(),
-                        newest: usage.newest,
+                        newest: usage.newest.min(env.now),
                         git: root.join(".git").exists(),
                         auto: false,
                     };
@@ -185,13 +196,22 @@ fn inspect(set: &RuleSet, root: &Path, nested: &[&PathBuf]) -> (Usage, Vec<(Left
             project.clone_from(&dir);
             repos.push(dir.clone());
         }
-        let Ok(list) = fs::read_dir(&dir) else { continue };
+        let Ok(list) = fs::read_dir(&dir) else {
+            // 读不了就不知道里面有没有新改动，按"还在用"处理。
+            newest.insert(project.clone(), STILL_IN_USE);
+            continue;
+        };
         for e in list.flatten() {
             let (path, name) = (e.path(), e.file_name().to_string_lossy().into_owned());
             let Ok(m) = fs::symlink_metadata(&path) else { continue };
             if m.is_dir() {
-                if nested.contains(&&path) || path.join(".git").is_file() {
-                    continue; // 另一个工作目录，或一个 Git 工作树
+                if nested.contains(&&path) {
+                    continue; // 另一个工作目录，它自己单独算
+                }
+                if path.join(".git").is_file() {
+                    // 工作树或子模块：不在这里找产物，但里面的改动说明主项目还在用。
+                    touch(&mut newest, &project, last_change(&path));
+                    continue;
                 }
                 if name == ".git" {
                     own.bytes += fsx::measure(&path).bytes;
@@ -214,6 +234,12 @@ fn inspect(set: &RuleSet, root: &Path, nested: &[&PathBuf]) -> (Usage, Vec<(Left
                     *t = (*t).max(m.mtime());
                 }
             }
+        }
+    }
+    // 放在别处的工作树（不在项目目录里）也一样算。
+    for repo in &repos {
+        for wt in worktree::list(repo) {
+            touch(&mut newest, repo, last_change(&wt));
         }
     }
     own.newest = newest.values().copied().max().unwrap_or(0);
@@ -257,6 +283,40 @@ fn inspect(set: &RuleSet, root: &Path, nested: &[&PathBuf]) -> (Usage, Vec<(Left
     (own, left)
 }
 
+/// 表示"肯定还在用"的时间，比任何真实时间都晚。
+const STILL_IN_USE: i64 = i64::MAX / 4;
+
+fn touch(newest: &mut HashMap<PathBuf, i64>, project: &Path, at: i64) {
+    let t = newest.entry(project.to_path_buf()).or_insert(0);
+    *t = (*t).max(at);
+}
+
+/// 目录里源文件最近一次改动，不看依赖和编译缓存。
+fn last_change(root: &Path) -> i64 {
+    use std::os::unix::fs::MetadataExt;
+    let mut newest = 0;
+    let mut stack = vec![root.to_path_buf()];
+    while let Some(dir) = stack.pop() {
+        let Ok(list) = fs::read_dir(&dir) else {
+            return STILL_IN_USE;
+        };
+        for e in list.flatten() {
+            let name = e.file_name().to_string_lossy().into_owned();
+            let Ok(m) = fs::symlink_metadata(e.path()) else {
+                continue;
+            };
+            if m.is_dir() {
+                if name != ".git" && !worktree::REBUILDABLE.contains(&name.as_str()) {
+                    stack.push(e.path());
+                }
+            } else if name != ".DS_Store" && name != ".git" {
+                newest = newest.max(m.mtime());
+            }
+        }
+    }
+    newest
+}
+
 /// 名字对上还不够，旁边要有相应的项目文件，才认定是生成出来的。
 fn looks_generated(parent: &Path, path: &Path, name: &str) -> bool {
     let has = |f: &str| parent.join(f).exists();
@@ -264,7 +324,20 @@ fn looks_generated(parent: &Path, path: &Path, name: &str) -> bool {
         "node_modules" => {
             has("package.json") || path.join(".package-lock.json").exists() || path.join(".pnpm").exists()
         }
-        ".venv" | "venv" => path.join("pyvenv.cfg").exists(),
+        // 虚拟环境要有依赖清单才算能重装；手动装的包删掉后未必还原得了。
+        ".venv" | "venv" => {
+            path.join("pyvenv.cfg").exists()
+                && [
+                    "requirements.txt",
+                    "pyproject.toml",
+                    "uv.lock",
+                    "poetry.lock",
+                    "Pipfile",
+                    "setup.py",
+                ]
+                .iter()
+                .any(|f| has(f))
+        }
         "target" => has("Cargo.toml") || has("pom.xml"),
         "Pods" => has("Podfile"),
         "dist" | "build" | "out" | "coverage" | "test-results" | "playwright-report" | "miniprogram_npm" => [

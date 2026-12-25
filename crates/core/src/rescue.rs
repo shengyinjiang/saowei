@@ -7,12 +7,15 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 
 const ALWAYS: &[&str] = &[
-    "mp4", "mov", "wav", "mp3", "m4a", "docx", "pptx", "xlsx", "key", "pdf", "psd", "blend", "glb",
+    "mp4", "mov", "webm", "wav", "mp3", "m4a", "docx", "pptx", "xlsx", "key", "pdf", "psd", "blend", "glb", "md",
+    "csv", "tsv",
 ];
-const IF_NAMED: &[&str] = &["md", "html", "tsv", "csv", "txt", "json", "png", "jpg"];
+const IF_NAMED: &[&str] = &["html", "txt", "json", "png", "jpg"];
 const NAMES: &[&str] = &[
     "报告", "结果", "结论", "总结", "成片", "成品", "终稿", "定稿", "final", "report", "summary",
 ];
+/// 几乎每个项目都有的说明文件，不算成果。
+const BOILERPLATE: &[&str] = &["readme", "changelog", "license", "contributing", "todo"];
 /// 这些目录里的东西是装出来或生成出来的，不算成果。
 const SKIP: &[&str] = &[
     "node_modules",
@@ -20,12 +23,10 @@ const SKIP: &[&str] = &[
     "site-packages",
     ".venv",
     "venv",
-    "Default",
     "Extensions",
     "dist-info",
     "__pycache__",
     "component_crx_cache",
-    "registry",
 ];
 
 #[derive(Debug, Clone, Default, Serialize)]
@@ -49,13 +50,13 @@ pub fn is_outcome(rel: &Path) -> bool {
         .extension()
         .map(|e| e.to_string_lossy().to_lowercase())
         .unwrap_or_default();
-    if ALWAYS.contains(&ext.as_str()) {
-        return true;
-    }
     let stem = rel
         .file_stem()
         .map(|s| s.to_string_lossy().to_lowercase())
         .unwrap_or_default();
+    if ALWAYS.contains(&ext.as_str()) {
+        return !BOILERPLATE.contains(&stem.as_str());
+    }
     IF_NAMED.contains(&ext.as_str()) && NAMES.iter().any(|n| stem.contains(n))
 }
 
@@ -152,7 +153,10 @@ mod tests {
         assert!(is_outcome(Path::new("out/成片.mp4")));
         assert!(is_outcome(Path::new("qa-a/复核/报告.md")));
         assert!(is_outcome(Path::new("qa-a/复核/结果-1.tsv")));
-        assert!(!is_outcome(Path::new("qa-a/notes.md")));
+        assert!(is_outcome(Path::new("qa-a/notes.md")));
+        assert!(is_outcome(Path::new("registry/录像.webm")));
+        assert!(!is_outcome(Path::new("pkg/README.md")));
+        assert!(!is_outcome(Path::new("qa-a/shot.png")));
         assert!(!is_outcome(Path::new("node_modules/x/report.json")));
         assert!(!is_outcome(Path::new("a.js")));
     }

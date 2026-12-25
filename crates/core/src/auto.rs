@@ -54,7 +54,8 @@ pub fn run(env: &Env, set: &RuleSet) -> Result<Outcome, String> {
 pub fn lock(env: &Env) -> Result<fs::File, String> {
     fs::create_dir_all(&env.data_dir)
         .map_err(|e| crate::tr!("建不了数据目录：{e}", "Can't create the data folder: {e}"))?;
-    let f = fs::File::create(env.data_dir.join("运行中.lock")).map_err(|e| format!("锁文件打不开：{e}"))?;
+    let f = fs::File::create(env.data_dir.join("运行中.lock"))
+        .map_err(|e| crate::tr!("锁文件打不开：{e}", "Can't open the lock file: {e}"))?;
     f.try_lock().map_err(|_| {
         crate::tr!(
             "扫尾正在另一处清理，等它做完再试",
@@ -133,7 +134,7 @@ fn launchctl(args: &[&str]) -> Result<(), String> {
     let out = Command::new("/bin/launchctl")
         .args(args)
         .output()
-        .map_err(|e| format!("launchctl 没运行起来：{e}"))?;
+        .map_err(|e| crate::tr!("launchctl 没运行起来：{e}", "Couldn't run launchctl: {e}"))?;
     if out.status.success() {
         Ok(())
     } else {

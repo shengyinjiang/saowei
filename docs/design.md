@@ -19,13 +19,15 @@ Saowei answers three questions: what is taking up the space, what can be cleaned
 
 | Level | What qualifies | Selected by default | How it is cleaned |
 |---|---|---|---|
-| Safe | Rebuilt automatically, or known to be useless | Yes | Held for 3 days in the holding area, then deleted automatically |
+| Safe | Rebuilt automatically, or known to be useless | Yes | Held for 3 days in the holding area, then deleted |
 | Review | May still be useful, such as old conversations, images and copies of code | No | Stays in the holding area until you empty it |
 | Listed only | Deleting it would break something, or it is your data | Can't be selected | Never cleaned |
 
 Git worktrees are the exception: `git worktree remove` removes the folder and keeps the branch, without going through the holding area.
 
 If you need the space right away, you can choose to delete immediately and skip the 3 days.
+
+Expired items aren't deleted on the dot. They are deleted when you open Saowei and it scans, or when daily cleaning runs. If daily cleaning is off and you never open Saowei, expired items keep taking up space.
 
 ## Daily cleaning
 
@@ -37,11 +39,11 @@ Everything is checked once during the scan, and each item is checked again just 
 
 - The path must be inside the folder named by the rule, and can't be that folder itself.
 - The path can't go through a symbolic link. For links inside a folder, only the link is deleted, never what it points to.
-- A fixed list of protected places can't be deleted even if a rule is wrong: keys, sign-in data, agent settings, skills and memory, Desktop, Documents, Downloads and more.
+- A fixed list of protected places can't be deleted even if a rule is wrong: keys, sign-in data, agent settings, skills and memory, Desktop, Documents, Downloads and more. One exception: projects and auto-created agent workspaces inside Desktop, Documents and Downloads can be cleaned. The three folders themselves can't be touched.
 - No program has it open, and no running program's launch command mentions it.
 - Nothing in it has changed since the scan.
-- Old program versions: Saowei first finds out which version is in use. If it can't, it cleans none of them.
-- Worktrees: any with uncommitted changes, files that exist only there and aren't in Git, or commits that are on no branch are left alone.
+- Old program versions: Saowei first finds out which version is in use. If it can't, it cleans none of them. Lingma has no way to tell which version is in use, so only its newest version is kept.
+- Worktrees: any with uncommitted changes, files that exist only there and aren't in Git (including build output in `dist`, `build` or `out`), or commits that are on no branch are left alone. Removing a worktree skips the holding area and can't be undone, so anything that couldn't be recovered blocks it.
 
 The interface can only pass item IDs to the core, never paths.
 
@@ -50,9 +52,9 @@ The interface can only pass item IDs to the core, never paths.
 Agents don't leave clutter only in hidden folders. More of it is in the projects they have worked on.
 
 - **Where to look:** Saowei reads the agents' own records (Claude Code's project list, Codex's settings and conversations, and the workspace lists in Cursor and Antigravity) and looks only in those folders, instead of searching the whole disk.
-- **What to look for:** abandoned Git worktrees, workspaces auto-created for a single conversation, dependencies and build caches, test screenshots and reports, build output, and large folders that aren't in Git.
-- **What counts as abandoned:** the last change anywhere in the project, not in the folder itself. If the project is still in use, nothing inside it is cleaned.
-- **Avoiding mistakes:** a matching name isn't enough. The matching project file has to be next to it, and if even one file inside is tracked by Git, the folder is treated as part of the project.
+- **What to look for:** abandoned Git worktrees, workspaces auto-created for a single conversation, dependencies and build caches, test screenshots and reports, build output, and large folders that the project keeps out of Git through `.gitignore`.
+- **What counts as abandoned:** both the whole project and the folder itself have to be idle for long enough. If the project is still in use, nothing inside it is cleaned. A change in one of the project's worktrees or submodules also counts as the project being in use, and so does a folder that can't be read. Worktrees and auto-created workspaces are judged on their own.
+- **Avoiding mistakes:** if even one file inside is tracked by Git, the folder is treated as part of the project. Common names such as `node_modules`, `target`, `dist` and `build` also need the matching project file next to them. A Python virtual environment needs a dependency manifest, and one without it isn't listed at all. Dedicated names such as `.next`, `__pycache__` and `.playwright-mcp` are matched by name alone.
 
 ## Open source projects we learned from
 
@@ -90,7 +92,7 @@ Saowei is Mac-only, so it follows Apple's own design.
 - **A checkmark means only one thing: this will be cleaned.** Tiles are only for opening a category to see what's inside, and blue shows whether anything in it is selected. Choosing what to clean always happens in the list below, which says at the top "Checked items will be cleaned".
 - **You can tell what's clickable.** The pointer turns into a hand, and controls respond to both hover and press. Animation is limited to a few places: the number counts up after a scan, the main button gently pulses, lists unfold, and a checkmark is drawn when cleaning finishes. These use the animation built into the system's browser engine, without Lottie, and all of them are off when Reduce Motion is on in macOS.
 - **A sidebar plus content.** Choose on the left, and see only that choice on the right: Overview, Projects, each agent, Holding area, Cleaning log, and What gets cleaned.
-- **The overview has just one number and one button.** Below them is a row of small icons: items to review, what can be cleaned after quitting apps, and the change in disk space. Below that are the controls to scan again and to turn daily cleaning on or off.
+- **The overview has just one number and one button.** Below them is a row of small icons: items to review, what can be cleaned after quitting apps, and the change in disk space. Below that are the controls to scan again, choose the language, and turn daily cleaning on or off.
 
 ## Languages
 
@@ -98,8 +100,8 @@ Simplified Chinese and English. Saowei follows the system language by default. Y
 
 - The Chinese and English for each message sit side by side in the code, so you can't change one and miss the other: `tr!("中文", "English")` in Rust and `L('中文', 'English')` in the interface.
 - Every rule in `rules.toml` has `name_en`, `why_en` and `effect_en`, and tests make sure none are missing.
-- Records on disk store only the rule ID. The name is looked up in the current language when it's shown, so old records switch along with the language.
-- The English name is Saowei for now. To change it, edit `scripts/package.sh` and the places that use `i18n::pick("扫尾", "Saowei")`.
+- Records on disk store the rule ID and the name at the time. When shown, the name is looked up by ID in the current language, so old records switch along with the language. If the rule no longer exists, the stored name is used.
+- The English name is Saowei for now. To change it, search the whole repository for `Saowei`: it appears in the packaging script, in `i18n::pick("扫尾", "Saowei")`, in the interface file, in the command-line help and in the archive folder name.
 
 ## App icon
 
