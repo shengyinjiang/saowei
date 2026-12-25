@@ -16,3 +16,4 @@ serde_json.workspace = true
 tao = "0.38"
 wry = "0.58"
 muda = "0.22"
+window-vibrancy = "0.7"

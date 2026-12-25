@@ -66,7 +66,7 @@ pub struct Item {
     pub status: Status,
     /// 默认是否勾选。
     pub preselect: bool,
-    /// 清理时先移到暂存区，而不是直接删除。
+    /// 在暂存区一直留着，不会到期自动删除。
     pub quarantine: bool,
     pub outcomes: Option<Outcomes>,
     /// 在哪个工作目录里。

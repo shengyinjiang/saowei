@@ -5,7 +5,7 @@ use saowei_core::env::{Env, local_stamp};
 use saowei_core::fsx::human;
 use saowei_core::rules::RuleSet;
 use saowei_core::scan::{self, Report};
-use saowei_core::{history, quarantine};
+use saowei_core::{auto, history, log, quarantine};
 use std::process::ExitCode;
 
 const HELP: &str = "扫尾：清理 AI Agent 留在 Mac 上的垃圾数据
@@ -16,10 +16,13 @@ const HELP: &str = "扫尾：清理 AI Agent 留在 Mac 上的垃圾数据
       --agent <名称>                  只清一个 Agent，如 claude、codex
       --rule <规则>                   只清一条规则。\"要你看\"的内容必须这样指定
       --rescue                        先把里面的报告、视频等成果复制到 ~/扫尾存档
+      --now                           \"放心清\"的内容不留 3 天，立刻删除
       --yes                           真正执行
   saowei stash                        查看暂存区
   saowei stash restore <编号>         放回原处
   saowei stash empty --yes            清空暂存区，不能恢复
+  saowei log                          清理记录：哪天动了什么
+  saowei auto                         定时任务用：删除到期内容，再清一遍\"放心清\"
   saowei growth                       和一天前比，各 Agent 多用了多少
   saowei rules [--md]                 列出全部清理规则
 ";
@@ -84,10 +87,32 @@ fn run(args: &[String]) -> Result<(), String> {
             }
         }
         "clean" => {
-            let f = parse(rest, &["--agent", "--rule", "--rescue", "--yes"])?;
+            let f = parse(rest, &["--agent", "--rule", "--rescue", "--now", "--yes"])?;
             do_clean(&Env::detect()?, &set, &f)?;
         }
         "stash" => do_stash(&Env::detect()?, &parse(rest, &["--yes"])?)?,
+        "log" => {
+            parse(rest, &[])?;
+            let env = Env::detect()?;
+            for r in log::load(&env) {
+                let who = if r.auto { "自动" } else { "手动" };
+                let from = r.from.first().map(|p| env.display(p)).unwrap_or_default();
+                println!("{}  {who}  {}  {:>6}  {}  {from}", local_stamp(r.at), r.action.label(), human(r.bytes), r.name);
+            }
+        }
+        "auto" => {
+            parse(rest, &[])?;
+            let env = Env::detect()?;
+            let text = match auto::run(&env, &set)? {
+                auto::Outcome::Unknown => "没查到哪些文件正在用，今天跳过。".to_owned(),
+                auto::Outcome::TooMuch(n) => format!("今天有 {} 可以清，比平时多。请打开扫尾看一眼再清。", human(n)),
+                auto::Outcome::Done { summary: s, expired } => {
+                    format!("今天清了 {}，在暂存区放 3 天。到期删除，腾出了 {}。", human(s.stashed), human(expired))
+                }
+            };
+            println!("{text}");
+            auto::notify(&text);
+        }
         "growth" => {
             let env = Env::detect()?;
             let past = history::load(&env);
@@ -196,7 +221,7 @@ fn do_clean(env: &Env, set: &RuleSet, f: &Flags) -> Result<(), String> {
     }
     if !f.has("--yes") {
         for i in &picked {
-            println!("{:>6}  {}  {}", human(i.reclaim), if i.quarantine { "移到暂存区" } else { "直接删除" }, i.shown);
+            println!("{:>6}  {}  {}", human(i.reclaim), if i.quarantine { "移到暂存区" } else { "暂存 3 天" }, i.shown);
         }
         println!(
             "\n共 {} 项，{}。这是预览，什么都没删；加 --yes 才真正清理。",
@@ -206,7 +231,9 @@ fn do_clean(env: &Env, set: &RuleSet, f: &Flags) -> Result<(), String> {
         return Ok(());
     }
     let ids: Vec<String> = picked.iter().map(|i| i.id.clone()).collect();
-    let s = clean::run(env, &report, &ids, &Options { rescue: f.has("--rescue") });
+    let _lock = auto::lock(env)?;
+    let opts = Options { rescue: f.has("--rescue"), now: f.has("--now"), auto: false };
+    let s = clean::run(env, &report, &ids, &opts);
     for l in &s.lines {
         match &l.outcome {
             Outcome::Skipped(w) => println!("跳过  {}：{w}", l.shown),
@@ -214,7 +241,7 @@ fn do_clean(env: &Env, set: &RuleSet, f: &Flags) -> Result<(), String> {
             _ => {}
         }
     }
-    println!("直接删除 {}，移到暂存区 {}。", human(s.deleted), human(s.quarantined));
+    println!("已删除 {}，暂存 3 天 {}，移到暂存区 {}。", human(s.deleted), human(s.stashed), human(s.quarantined));
     if let Some(a) = &s.archive {
         println!("存出 {} 个成果，在 {}", s.rescued, a.display());
     }
@@ -223,6 +250,7 @@ fn do_clean(env: &Env, set: &RuleSet, f: &Flags) -> Result<(), String> {
 }
 
 fn do_stash(env: &Env, f: &Flags) -> Result<(), String> {
+    let _lock = auto::lock(env)?;
     let list = quarantine::list(env);
     match f.rest.iter().map(String::as_str).collect::<Vec<_>>()[..] {
         [] => {

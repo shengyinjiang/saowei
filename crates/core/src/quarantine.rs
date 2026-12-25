@@ -1,10 +1,14 @@
-//! 暂存区：可能还有用的东西先挪到这里，后悔了可以放回原处。
+//! 暂存区：清理时不直接删除，先挪到这里，后悔了可以放回原处。
+//! "放心清"的内容放满 3 天自动删除；"要你看"的一直留着，直到你自己清空。
 
 use crate::env::Env;
+use crate::log::{self, Action, Record};
 use crate::scan::Item;
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::{Path, PathBuf};
+
+pub const KEEP_DAYS: i64 = 3;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Entry {
@@ -12,9 +16,31 @@ pub struct Entry {
     pub rule: String,
     pub name: String,
     pub at: i64,
+    /// 到期时间。没有就一直留着。
+    #[serde(default)]
+    pub expires: Option<i64>,
     pub bytes: u64,
+    #[serde(default)]
+    pub files: u64,
+    #[serde(default)]
+    pub biggest: Vec<String>,
     /// 原来的位置，顺序和存放的编号一致。
     pub from: Vec<PathBuf>,
+}
+
+impl Entry {
+    fn record(&self, env: &Env, action: Action, auto: bool) -> Record {
+        Record {
+            at: env.now,
+            action,
+            auto,
+            name: self.name.clone(),
+            from: self.from.clone(),
+            bytes: self.bytes,
+            files: self.files,
+            biggest: self.biggest.clone(),
+        }
+    }
 }
 
 fn root(env: &Env) -> PathBuf {
@@ -33,12 +59,22 @@ pub fn list(env: &Env) -> Vec<Entry> {
     all
 }
 
-pub fn put(env: &Env, item: &Item, rule_name: &str) -> Result<(), String> {
+/// 挪进暂存区，返回编号。
+pub fn put(env: &Env, item: &Item, rule_name: &str, auto: bool) -> Result<String, String> {
+    let log = log::ready(env)?;
     let id = format!("{}-{}", env.now, item.id);
     let dir = root(env).join(&id);
-    let from: Vec<PathBuf> = item.all_paths().cloned().collect();
-    let entry =
-        Entry { id, rule: item.rule.clone(), name: rule_name.to_owned(), at: env.now, bytes: item.bytes, from };
+    let entry = Entry {
+        id: id.clone(),
+        rule: item.rule.clone(),
+        name: rule_name.to_owned(),
+        at: env.now,
+        expires: (!item.quarantine).then_some(env.now + KEEP_DAYS * 86400),
+        bytes: item.bytes,
+        files: item.files,
+        biggest: log::biggest(&item.path),
+        from: item.all_paths().cloned().collect(),
+    };
     fs::create_dir_all(&dir).map_err(|e| format!("建不了暂存目录：{e}"))?;
     // 先写说明再挪，中途断电也知道东西原来在哪。
     let info = serde_json::to_vec_pretty(&entry).map_err(|e| e.to_string())?;
@@ -49,14 +85,14 @@ pub fn put(env: &Env, item: &Item, rule_name: &str) -> Result<(), String> {
                 let _ = fs::rename(dir.join(j.to_string()), done);
             }
             // 只有东西都放回去了，才删掉暂存目录。
-            let empty = (0..entry.from.len()).all(|j| fs::symlink_metadata(dir.join(j.to_string())).is_err());
-            if empty {
+            if (0..entry.from.len()).all(|j| !exists(&dir.join(j.to_string()))) {
                 let _ = fs::remove_dir_all(&dir);
             }
             return Err(format!("移不过去：{e}"));
         }
     }
-    Ok(())
+    log::write(&log, &entry.record(env, Action::Stashed, auto))?;
+    Ok(id)
 }
 
 fn find(env: &Env, id: &str) -> Result<(PathBuf, Entry), String> {
@@ -66,6 +102,7 @@ fn find(env: &Env, id: &str) -> Result<(PathBuf, Entry), String> {
 
 pub fn restore(env: &Env, id: &str) -> Result<Vec<PathBuf>, String> {
     let (dir, entry) = find(env, id)?;
+    let log = log::ready(env)?;
     let stored = |i: usize| dir.join(i.to_string());
     for (i, to) in entry.from.iter().enumerate() {
         if exists(&stored(i)) && exists(to) {
@@ -81,14 +118,58 @@ pub fn restore(env: &Env, id: &str) -> Result<Vec<PathBuf>, String> {
         }
     }
     fs::remove_dir_all(&dir).map_err(|e| format!("已放回，但暂存说明没删掉：{e}"))?;
+    log::write(&log, &entry.record(env, Action::Restored, false))?;
     Ok(entry.from)
 }
 
 /// 彻底删除一项，返回它的大小。
 pub fn purge(env: &Env, id: &str) -> Result<u64, String> {
+    remove(env, id, Action::Deleted, false)
+}
+
+/// 删除已经到期的内容，返回腾出的大小。没有到期时间的不动。
+pub fn purge_expired(env: &Env) -> (u64, Vec<String>) {
+    let mut freed = 0;
+    let mut errors = Vec::new();
+    for e in list(env).iter().filter(|e| e.expires.is_some_and(|t| t <= env.now)) {
+        match remove(env, &e.id, Action::Expired, true) {
+            Ok(n) => freed += n,
+            Err(why) => errors.push(why),
+        }
+    }
+    (freed, errors)
+}
+
+fn remove(env: &Env, id: &str, action: Action, auto: bool) -> Result<u64, String> {
     let (dir, entry) = find(env, id)?;
+    let log = log::ready(env)?;
+    // 说明文件最后删。中途失败时，剩下的内容仍然列在暂存区里。
+    for i in 0..entry.from.len() {
+        let p = dir.join(i.to_string());
+        if exists(&p) {
+            delete(&p).map_err(|e| format!("没删干净：{e}"))?;
+        }
+    }
     fs::remove_dir_all(&dir).map_err(|e| format!("没删干净：{e}"))?;
+    log::write(&log, &entry.record(env, action, auto))?;
     Ok(entry.bytes)
+}
+
+fn delete(p: &Path) -> std::io::Result<()> {
+    if !fs::symlink_metadata(p)?.is_dir() {
+        return fs::remove_file(p);
+    }
+    // remove_dir_all 不跟随符号链接，只会删掉链接本身。
+    fs::remove_dir_all(p).or_else(|_| {
+        // 有些缓存把目录设成只读，先放开自己的写权限再删。
+        use std::os::unix::fs::PermissionsExt;
+        crate::fsx::walk(p, &mut |d, m| {
+            if m.is_dir() {
+                let _ = fs::set_permissions(d, fs::Permissions::from_mode(m.permissions().mode() | 0o700));
+            }
+        });
+        fs::remove_dir_all(p)
+    })
 }
 
 fn exists(p: &Path) -> bool {

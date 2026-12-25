@@ -5,7 +5,7 @@ use muda::{Menu, PredefinedMenuItem, Submenu};
 use saowei_core::clean::{self, Options, Outcome};
 use saowei_core::rules::RuleSet;
 use saowei_core::scan::{self, Report};
-use saowei_core::{Env, history, quarantine};
+use saowei_core::{Env, auto, history, log, quarantine};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::path::PathBuf;
@@ -22,18 +22,19 @@ use wry::WebViewBuilder;
 #[serde(tag = "cmd", rename_all = "lowercase")]
 enum Request {
     Scan,
-    Clean { ids: Vec<String>, rescue: bool },
+    Clean { ids: Vec<String>, rescue: bool, now: bool },
     Stash,
-    Restore { id: String },
+    Restore { ids: Vec<String> },
     Purge { ids: Vec<String> },
     Reveal { id: String },
+    Auto { on: bool },
     Drag,
 }
 
 fn page() -> String {
     include_str!("../ui/index.html")
         .replace("/*STYLE*/", include_str!("../ui/style.css"))
-        .replace("/*SCRIPT*/", include_str!("../ui/app.js"))
+        .replace("/*SCRIPT*/", concat!(include_str!("../ui/icons.js"), include_str!("../ui/app.js")))
 }
 
 fn main() {
@@ -65,13 +66,18 @@ fn main() {
         .with_title_hidden(true)
         .with_titlebar_transparent(true)
         .with_fullsize_content_view(true)
-        .with_inner_size(LogicalSize::new(1000.0, 700.0))
-        .with_min_inner_size(LogicalSize::new(820.0, 540.0))
+        .with_transparent(true)
+        .with_inner_size(LogicalSize::new(900.0, 640.0))
+        .with_min_inner_size(LogicalSize::new(720.0, 520.0))
         .build(&events)
         .expect("窗口打不开");
+    // 侧栏用系统的毛玻璃材质，和访达、系统设置一样。
+    let vibrant = window_vibrancy::apply_vibrancy(&window, window_vibrancy::NSVisualEffectMaterial::Sidebar, None, None).is_ok();
 
     let webview = WebViewBuilder::new()
         .with_html(page())
+        .with_transparent(vibrant)
+        .with_initialization_script(if vibrant { "document.documentElement.classList.add('vibrant')" } else { "" })
         .with_ipc_handler(move |msg| {
             match serde_json::from_str::<Request>(msg.body()) {
                 // 拖动窗口要马上响应，不排队。
@@ -153,6 +159,9 @@ impl Worker {
         };
         match req {
             Request::Scan => {
+                if let Ok(_lock) = auto::lock(&env) {
+                    quarantine::purge_expired(&env);
+                }
                 let report = scan::run(&env, &self.set);
                 let now = history::snapshot(&report);
                 let growth = history::growth(&history::load(&env), &now, &report);
@@ -164,15 +173,19 @@ impl Worker {
                 self.report = Some(report);
                 out
             }
-            Request::Clean { ids, rescue } => {
+            Request::Clean { ids, rescue, now } => {
                 let Some(report) = &mut self.report else {
                     return vec![error("请先扫描".into())];
                 };
-                let sum = clean::run(&env, report, &ids, &Options { rescue });
+                let _lock = match auto::lock(&env) {
+                    Ok(l) => l,
+                    Err(e) => return vec![error(e)],
+                };
+                let sum = clean::run(&env, report, &ids, &Options { rescue, now, auto: false });
                 let gone = |id: &str| {
                     sum.lines
                         .iter()
-                        .any(|l| l.id == id && matches!(l.outcome, Outcome::Deleted | Outcome::Quarantined))
+                        .any(|l| l.id == id && matches!(l.outcome, Outcome::Deleted | Outcome::Stashed | Outcome::Quarantined))
                 };
                 report.items.retain(|i| !gone(&i.id));
                 report.disk_free = sum.free_after;
@@ -185,14 +198,36 @@ impl Worker {
             }
             Request::Stash => vec![stash(&env)],
             Request::Drag => vec![],
-            Request::Restore { id } => match quarantine::restore(&env, &id) {
-                Ok(paths) => {
-                    let to = paths.first().map(|p| env.display(p)).unwrap_or_default();
-                    vec![stash(&env), notice(format!("已放回 {to}"))]
-                }
-                Err(e) => vec![stash(&env), error(e)],
-            },
+            Request::Auto { on } => {
+                let done = match program() {
+                    Some(p) if on => auto::enable(&env, &p),
+                    None if on => Err("找不到命令行程序，请用打包好的扫尾打开".into()),
+                    _ => auto::disable(&env),
+                };
+                let last = match done {
+                    Ok(()) if on => notice("已打开，每天 12:30 自动清理".into()),
+                    Ok(()) => notice("已关闭自动清理".into()),
+                    Err(e) => error(e),
+                };
+                vec![stash(&env), last]
+            }
+            Request::Restore { ids } => {
+                let _lock = match auto::lock(&env) {
+                    Ok(l) => l,
+                    Err(e) => return vec![error(e)],
+                };
+                let mut errors: Vec<String> = ids.iter().filter_map(|id| quarantine::restore(&env, id).err()).collect();
+                let last = match errors.pop() {
+                    None => notice(format!("已放回 {} 项", ids.len())),
+                    Some(e) => error(format!("{} 项没放回：{e}", errors.len() + 1)),
+                };
+                vec![stash(&env), last]
+            }
             Request::Purge { ids } => {
+                let _lock = match auto::lock(&env) {
+                    Ok(l) => l,
+                    Err(e) => return vec![error(e)],
+                };
                 let mut errors = Vec::new();
                 for id in &ids {
                     if let Err(e) = quarantine::purge(&env, id) {
@@ -263,6 +298,12 @@ fn base64(data: &[u8]) -> String {
     s
 }
 
+/// 和界面程序放在一起的命令行程序，定时任务用它。
+fn program() -> Option<PathBuf> {
+    let p = std::env::current_exe().ok()?.with_file_name("saowei");
+    p.is_file().then_some(p)
+}
+
 fn is_demo() -> bool {
     std::env::var_os("SAOWEI_ROOT").is_some()
 }
@@ -272,10 +313,21 @@ fn stash(env: &Env) -> Value {
         .into_iter()
         .map(|e| {
             let from = e.from.first().map(|p| env.display(p));
-            json!({"id": e.id, "name": e.name, "rule": e.rule, "at": e.at, "bytes": e.bytes, "from": from})
+            json!({"id": e.id, "name": e.name, "rule": e.rule, "at": e.at, "expires": e.expires, "biggest": e.biggest, "bytes": e.bytes, "from": from})
         })
         .collect();
-    json!({"type": "stash", "data": list})
+    let log: Vec<Value> = log::load(env)
+        .into_iter()
+        .take(3000)
+        .map(|r| {
+            let from = r.from.first().map(|p| env.display(p));
+            json!({"at": r.at, "action": r.action.label(), "auto": r.auto, "name": r.name, "from": from,
+                   "bytes": r.bytes, "files": r.files, "biggest": r.biggest})
+        })
+        .collect();
+    let on = program().is_some_and(|p| auto::enabled(env, &p));
+    json!({"type": "stash", "data": list, "log": log, "now": env.now,
+           "auto": {"on": on, "allowed": auto::allowed(env)}})
 }
 
 fn error(text: String) -> Value {

@@ -5,7 +5,8 @@ use saowei_core::env::{Env, unix_now};
 use saowei_core::inuse::InUse;
 use saowei_core::rules::RuleSet;
 use saowei_core::scan::{self, Item, Report, Status};
-use saowei_core::{fsx, history, quarantine};
+use saowei_core::log::{self, Action};
+use saowei_core::{auto, fsx, history, quarantine};
 use std::fs;
 use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
@@ -42,7 +43,7 @@ impl Lab {
         scan::run_with(&self.env, &self.set, u)
     }
     fn clean(&self, r: &Report, item: &Item, rescue: bool) -> clean::Summary {
-        clean::run_with(&self.env, r, std::slice::from_ref(&item.id), &Options { rescue }, &InUse::none())
+        clean::run_with(&self.env, r, std::slice::from_ref(&item.id), &Options { rescue, now: false, auto: false }, &InUse::none())
     }
 }
 
@@ -65,7 +66,7 @@ fn deletes_idle_session_and_keeps_recent_one() {
     assert_eq!(i.status, Status::Ready);
     assert!(i.preselect && !i.quarantine);
     let s = old.clean(&r, i, false);
-    assert!(matches!(s.lines[0].outcome, Outcome::Deleted), "{s:?}");
+    assert!(matches!(s.lines[0].outcome, Outcome::Stashed), "{s:?}");
     assert!(!dir.exists());
 
     let fresh = Lab::new(0);
@@ -99,6 +100,84 @@ fn outcome_is_saved_then_stashed_then_restored() {
 }
 
 #[test]
+fn safe_items_wait_three_days_and_everything_is_logged() {
+    let mut lab = Lab::new(40);
+    let tmp = lab.session("121212121212", "big.js");
+    let image = lab.home(".codex/generated_images/a/1.png", "图").parent().unwrap().to_path_buf();
+    let r = lab.scan();
+    lab.clean(&r, item(&r, &tmp), false);
+    lab.clean(&r, item(&r, &image), false);
+    assert_eq!(quarantine::list(&lab.env).len(), 2);
+
+    // 没到 3 天，不删。
+    lab.env.now += 3 * 86400 - 60;
+    quarantine::purge_expired(&lab.env);
+    assert_eq!(quarantine::list(&lab.env).len(), 2);
+
+    // 到期只删"放心清"的，"要你看"的一直留着。
+    lab.env.now += 60;
+    let (freed, errors) = quarantine::purge_expired(&lab.env);
+    assert!(freed > 0 && errors.is_empty());
+    let left = quarantine::list(&lab.env);
+    assert_eq!(left.len(), 1);
+    assert_eq!(left[0].from, [image.clone()]);
+    lab.env.now += 400 * 86400;
+    quarantine::purge_expired(&lab.env);
+    quarantine::restore(&lab.env, &left[0].id).unwrap();
+    assert!(image.join("1.png").exists());
+
+    let log = log::load(&lab.env);
+    let actions: Vec<Action> = log.iter().map(|r| r.action).collect();
+    assert_eq!(actions, [Action::Restored, Action::Expired, Action::Stashed, Action::Stashed]);
+    assert_eq!(log[1].from, [tmp]);
+    assert_eq!(log[1].biggest, ["scratchpad/big.js"]);
+    assert!(log[1].auto && !log[0].auto);
+}
+
+#[test]
+fn delete_now_skips_the_wait_but_not_for_confirm_items() {
+    let lab = Lab::new(40);
+    let tmp = lab.session("131313131313", "a.js");
+    let image = lab.home(".codex/generated_images/a/1.png", "图").parent().unwrap().to_path_buf();
+    // 只读目录也要删得掉。
+    use std::os::unix::fs::PermissionsExt;
+    fs::set_permissions(tmp.join("scratchpad"), fs::Permissions::from_mode(0o500)).unwrap();
+    let r = lab.scan();
+    let ids = [item(&r, &tmp).id.clone(), item(&r, &image).id.clone()];
+    let s = clean::run_with(&lab.env, &r, &ids, &Options { rescue: false, now: true, auto: false }, &InUse::none());
+    let of = |p: &Path| &s.lines.iter().find(|l| l.id == item(&r, p).id).unwrap().outcome;
+    assert!(matches!(of(&tmp), Outcome::Deleted) && matches!(of(&image), Outcome::Quarantined), "{s:?}");
+    assert_eq!(quarantine::list(&lab.env).len(), 1);
+}
+
+#[test]
+fn nothing_is_touched_when_the_log_cannot_be_written() {
+    let lab = Lab::new(10);
+    let dir = lab.session("141414141414", "a.js");
+    let r = lab.scan();
+    fs::create_dir_all(lab.env.data_dir.join("清理记录.jsonl")).unwrap();
+    let s = lab.clean(&r, item(&r, &dir), false);
+    assert!(matches!(s.lines[0].outcome, Outcome::Failed(_)));
+    assert!(dir.join("scratchpad/a.js").exists());
+}
+
+#[test]
+fn auto_needs_a_manual_clean_first() {
+    let lab = Lab::new(10);
+    let dir = lab.session("151515151515", "a.js");
+    assert!(!auto::allowed(&lab.env));
+    assert!(auto::enable(&lab.env, Path::new("/bin/ls")).is_err());
+    let r = lab.scan();
+    lab.clean(&r, item(&r, &dir), false);
+    assert!(auto::allowed(&lab.env));
+
+    let first = auto::lock(&lab.env).unwrap();
+    assert!(auto::lock(&lab.env).is_err());
+    drop(first);
+    assert!(auto::lock(&lab.env).is_ok());
+}
+
+#[test]
 fn restore_never_overwrites() {
     let lab = Lab::new(10);
     let dir = lab.session("444444444444", "成片.mp4");
@@ -129,7 +208,7 @@ fn skips_when_in_use_or_app_open() {
     // 扫描时没人用，动手前才开始用，也要跳过。
     let r = lab.scan();
     let ids = [item(&r, &dir).id.clone(), item(&r, &cache).id.clone()];
-    let s = clean::run_with(&lab.env, &r, &ids, &Options { rescue: false }, &u);
+    let s = clean::run_with(&lab.env, &r, &ids, &Options { rescue: false, now: false, auto: false }, &u);
     assert!(s.lines.iter().all(|l| matches!(l.outcome, Outcome::Skipped(_))), "{s:?}");
     assert!(dir.exists() && cache.exists());
 }
@@ -295,7 +374,7 @@ fn workspace_leftovers() {
         assert!(r.items.iter().all(|i| i.path != repo.join(p)), "{p}");
     }
     let s = lab.clean(&r, deps, false);
-    assert!(matches!(s.lines[0].outcome, Outcome::Deleted), "{s:?}");
+    assert!(matches!(s.lines[0].outcome, Outcome::Stashed), "{s:?}");
     assert!(repo.join("dist/index.html").exists() && !repo.join("node_modules").exists());
 }
 

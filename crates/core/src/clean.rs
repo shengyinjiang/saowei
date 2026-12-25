@@ -4,15 +4,19 @@ use crate::env::{self, Env};
 use crate::inuse::InUse;
 use crate::rules::{Kind, Rule};
 use crate::scan::{self, Item, Report};
+use crate::log::{self, Action, Record};
 use crate::{fsx, quarantine, rescue, safety, worktree};
 use serde::Serialize;
-use std::fs;
 use std::path::PathBuf;
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(tag = "kind", content = "text", rename_all = "snake_case")]
 pub enum Outcome {
+    /// 已经删除，空间腾出来了。
     Deleted,
+    /// 在暂存区放 3 天，到期自动删除。
+    Stashed,
+    /// 在暂存区一直留着，直到你清空。
     Quarantined,
     Skipped(String),
     Failed(String),
@@ -29,9 +33,8 @@ pub struct Line {
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct Summary {
     pub lines: Vec<Line>,
-    /// 直接删除的大小。
     pub deleted: u64,
-    /// 移到暂存区的大小，清空暂存区后才腾出空间。
+    pub stashed: u64,
     pub quarantined: u64,
     pub rescued: usize,
     pub archive: Option<PathBuf>,
@@ -42,6 +45,10 @@ pub struct Summary {
 pub struct Options {
     /// 先把成果复制到存档目录。
     pub rescue: bool,
+    /// "放心清"的内容不留 3 天，立刻删除。
+    pub now: bool,
+    /// 由定时任务触发。
+    pub auto: bool,
 }
 
 pub fn run(env: &Env, report: &Report, ids: &[String], opts: &Options) -> Summary {
@@ -63,6 +70,7 @@ pub fn run_with(env: &Env, report: &Report, ids: &[String], opts: &Options, inus
         };
         match outcome {
             Outcome::Deleted => sum.deleted += item.reclaim,
+            Outcome::Stashed => sum.stashed += item.reclaim,
             Outcome::Quarantined => sum.quarantined += item.reclaim,
             _ => {}
         }
@@ -102,7 +110,23 @@ fn clean_one(
     sum: &mut Summary,
 ) -> Result<Outcome, String> {
     if rule.kind == Kind::Worktree {
-        return worktree::remove(&item.path).map(|()| Outcome::Deleted);
+        let to = log::ready(env)?;
+        let biggest = log::biggest(&item.path);
+        worktree::remove(&item.path)?;
+        log::write(
+            &to,
+            &Record {
+                at: env.now,
+                action: Action::WorktreeRemoved,
+                auto: opts.auto,
+                name: rule.name.clone(),
+                from: vec![item.path.clone()],
+                bytes: item.bytes,
+                files: item.files,
+                biggest,
+            },
+        )?;
+        return Ok(Outcome::Deleted);
     }
     if opts.rescue
         && let Some(o) = &item.outcomes
@@ -112,32 +136,13 @@ fn clean_one(
         sum.rescued += rescue::save(&item.path, &o.files, &dest)?;
         sum.archive = Some(archive.to_path_buf());
     }
+    let id = quarantine::put(env, item, &rule.name, opts.auto)?;
     if item.quarantine {
-        return quarantine::put(env, item, &rule.name).map(|()| Outcome::Quarantined);
+        return Ok(Outcome::Quarantined);
     }
-    for p in item.all_paths() {
-        delete(env, p)?;
+    if opts.now {
+        quarantine::purge(env, &id)?;
+        return Ok(Outcome::Deleted);
     }
-    Ok(Outcome::Deleted)
-}
-
-/// 先改名挪走再删，程序不会看到删了一半的目录。
-fn delete(env: &Env, path: &std::path::Path) -> Result<(), String> {
-    let staging = env.data_dir.join("删除中");
-    fs::create_dir_all(&staging).map_err(|e| format!("建不了工作目录：{e}"))?;
-    let mut target = path.to_path_buf();
-    let moved = staging.join(format!("{}-{}", std::process::id(), item_seq()));
-    if fs::rename(path, &moved).is_ok() {
-        target = moved;
-    }
-    let meta = fs::symlink_metadata(&target).map_err(|e| e.to_string())?;
-    // remove_dir_all 不跟随符号链接，只会删掉链接本身。
-    let r = if meta.is_dir() { fs::remove_dir_all(&target) } else { fs::remove_file(&target) };
-    r.map_err(|e| format!("没删干净：{e}（剩余内容在 {}）", target.display()))
-}
-
-fn item_seq() -> usize {
-    use std::sync::atomic::{AtomicUsize, Ordering};
-    static SEQ: AtomicUsize = AtomicUsize::new(0);
-    SEQ.fetch_add(1, Ordering::Relaxed)
+    Ok(Outcome::Stashed)
 }

@@ -11,9 +11,10 @@
 ```bash
 saowei scan                      # 扫描，只看不删
 saowei clean                     # 预览会清掉什么
-saowei clean --yes               # 清掉"放心清"的内容
+saowei clean --yes               # 清掉"放心清"的内容，先暂存 3 天
 saowei clean --rule codex-image  # 预览某一条规则
 saowei stash                     # 查看暂存区
+saowei log                       # 清理记录：哪天动了什么
 saowei growth                    # 和一天前比，谁多用了多少
 ```
 
