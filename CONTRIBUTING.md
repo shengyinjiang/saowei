@@ -100,10 +100,16 @@ SAOWEI_LANG=zh cargo run -q -p saowei-cli -- rules --md > docs/清理清单.md
 
 This is the same as `saowei rules --md > docs/清理清单.md` with the language set to Chinese.
 
+Then update the English version, `docs/rules.md`. Its first line links to the Chinese one:
+
+```bash
+{ printf '[简体中文](清理清单.md)\n\n'; SAOWEI_LANG=en cargo run -q -p saowei-cli -- rules --md; } > docs/rules.md
+```
+
 ## Before you open a pull request
 
 - `cargo fmt --all` leaves no changes.
-- `cargo clippy --workspace --all-targets` shows no new warnings.
+- `cargo clippy --workspace --all-targets -- -D warnings` passes.
 - `cargo test --workspace` passes.
 - Text that people see is written in both languages, with `tr!("中文", "English")` in Rust and `L('中文', 'English')` in the interface.
 - Changes to safety checks, cleaning or the holding area come with a test in `crates/core/tests/flow.rs`.
@@ -200,10 +206,16 @@ SAOWEI_LANG=zh cargo run -q -p saowei-cli -- rules --md > docs/清理清单.md
 
 语言已经是中文时，和 `saowei rules --md > docs/清理清单.md` 一样。
 
+再更新英文版 `docs/rules.md`，它的第一行是指向中文版的链接：
+
+```bash
+{ printf '[简体中文](清理清单.md)\n\n'; SAOWEI_LANG=en cargo run -q -p saowei-cli -- rules --md; } > docs/rules.md
+```
+
 ## 提交 PR 之前
 
 - 运行 `cargo fmt --all` 后没有新的改动。
-- `cargo clippy --workspace --all-targets` 没有新的警告。
+- `cargo clippy --workspace --all-targets -- -D warnings` 通过，没有警告。
 - `cargo test --workspace` 全部通过。
 - 用户能看到的文字都写了中英文：Rust 用 `tr!("中文", "English")`，界面用 `L('中文', 'English')`。
 - 改了安全检查、清理或暂存区，要在 `crates/core/tests/flow.rs` 里加测试。

@@ -34,7 +34,7 @@ This is version 0.1, an early release. Please read this before you use it:
 
 Saowei finds your projects by reading the agents' own records. It doesn't search the whole disk.
 
-Every rule is in [`rules.toml`](crates/core/rules/rules.toml). For a readable list, run `saowei rules --md`.
+Every rule is in [`rules.toml`](crates/core/rules/rules.toml). For a readable version, see the [cleaning list](docs/rules.md).
 
 ## Safety principles
 
@@ -126,11 +126,9 @@ To find projects and check what is in use, it reads the agents' local records, t
 
 ## Documentation
 
-The design documents are in Chinese:
-
-- [Design](docs/设计.md): levels, safety checks, code structure, interface
-- [Roadmap](docs/规划.md): what is done and what may come next
-- [Cleaning list](docs/清理清单.md): what is cleaned for each agent, generated from the rules
+- [Design](docs/design.md): levels, safety checks, code structure, interface
+- [Roadmap](docs/roadmap.md): what is done and what may come next
+- [Cleaning list](docs/rules.md): what is cleaned for each agent, generated from the rules
 
 See the [changelog](CHANGELOG.md) for what has changed.
 

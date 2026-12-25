@@ -9,7 +9,7 @@
 ## Checks / 检查
 
 - [ ] `cargo fmt --all` leaves no changes / 运行后没有新的改动
-- [ ] `cargo clippy --workspace --all-targets` shows no new warnings / 没有新的警告
+- [ ] `cargo clippy --workspace --all-targets -- -D warnings` passes / 通过，没有警告
 - [ ] `cargo test --workspace` passes / 全部通过
 - [ ] Text people see is in both Chinese and English / 用户能看到的文字都有中英文
 - [ ] No user names, project names or conversations in code, logs or screenshots / 代码、日志、截图里没有用户名、项目名和对话内容
@@ -19,7 +19,7 @@
 <!-- Delete this section if it doesn't apply. 不涉及就删掉这一节。 -->
 
 - [ ] New rules are Listed only (`keep`) or Review (`confirm`), or I explain below why Safe is right / 新规则是“只提示”或“要你看”；用“放心清”的，下面写了理由
-- [ ] I updated `docs/清理清单.md` / 已更新清理清单
+- [ ] I updated `docs/清理清单.md` and `docs/rules.md` / 已更新中英文清理清单
 - [ ] I tried it on demo data or in a test, not only on my own files / 用演示数据或测试试过，不只是在自己的文件上试
 
 **What creates these files / 这些文件是谁生成的：**
