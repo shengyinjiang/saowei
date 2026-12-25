@@ -2,30 +2,31 @@
 
 **English** | [简体中文](README.zh-CN.md)
 
-Saowei (扫尾, "tidying up at the end") cleans up what AI agents leave behind on a Mac: session scratch folders, old program versions, update installers, conversation logs, abandoned Git worktrees, and dependencies in projects nobody has touched for a month.
+Cleans up what AI agents leave behind on your Mac. See which agent uses the space, what can go, and how much was added since yesterday.
 
-It answers three questions: which agent is using the space, what can go, and how much was added since yesterday.
+**[Download the latest version](https://github.com/shengyinjiang/saowei/releases/latest)** for macOS 14.5 or later, on Apple silicon and Intel
 
-Saowei is a small Mac app plus a command-line tool, written in Rust. It needs macOS 14.5 or later. The interface is in English and Simplified Chinese.
+| What you can free up | What each agent left |
+|:---:|:---:|
+| <img src="docs/images/en-overview.png" alt="What you can free up"> | <img src="docs/images/en-agent.png" alt="What each agent left"> |
+| **How much each one takes** | **Confirm before cleaning** |
+| <img src="docs/images/en-usage.png" alt="How much each one takes"> | <img src="docs/images/en-clean.png" alt="Confirm before cleaning"> |
 
-## Status
-
-This is an early release. Please read this before you use it:
-
-- It has only been used on the author's own Mac.
-- The app isn't signed with an Apple developer certificate or notarized.
-- It moves and deletes files. Preview first, and keep a backup of anything you can't lose.
+<sub>The screenshots show demo data.</sub>
 
 ## Install
 
-1. Download `Saowei-<version>.dmg` from [Releases](https://github.com/shengyinjiang/saowei/releases/latest) and open it.
-2. Drag Saowei into the Applications folder next to it.
-3. The first time you open it, macOS says it can't verify the developer. Open System Settings → Privacy & Security, scroll to the message about Saowei, and click Open Anyway. You only do this once.
-4. On the first scan, macOS asks whether Saowei may access your Documents folder. Some agents create workspaces there, and they only show up if you allow it.
+1. [Download](https://github.com/shengyinjiang/saowei/releases/latest) `Saowei-<version>.dmg`, open it, and drag Saowei into Applications.
+2. macOS blocks the first launch. Open System Settings → Privacy & Security and click Open Anyway. You only do this once.
 
-Runs on Apple silicon and Intel Macs with macOS 14.5 or later. You can also [build it yourself](#build).
+> This is an early release. It isn't signed with an Apple developer certificate and has only been used on the author's own Mac. Keep a backup of anything you can't lose.
 
 ## What it covers
+
+Claude, Codex, Antigravity, WorkBuddy, Doubao, Cursor, Lingma, ego lite, and the projects they worked in.
+
+<details>
+<summary><b>What it finds for each agent</b></summary>
 
 | Agent | Examples of what it finds |
 |---|---|
@@ -44,7 +45,19 @@ Saowei finds your projects by reading the agents' own records. It doesn't search
 
 Every rule is in [`rules.toml`](crates/core/rules/rules.toml). For a readable version, see the [cleaning list](docs/rules.md).
 
-## Safety principles
+</details>
+
+## Safety
+
+- **You can put things back.** Cleaned items go to a holding area first. Safe items stay for 3 days, Review items until you empty it.
+- **It leaves alone what is in use.** Open files, recent changes, and apps that are still running are skipped.
+- **It rescues your work first.** Scratch folders with reports, videos or documents aren't selected by default.
+- **It never goes online.** No data is collected.
+
+Some things can't be put back: removed Git worktrees (the branch stays), and anything you choose to delete right away.
+
+<details>
+<summary><b>Safety checks in detail</b></summary>
 
 1. **Only report space you will really get back.** APFS clones look large but free nothing when deleted. Saowei reads how much space each file holds on its own, and counts hard links once.
 2. **Leave alone what is in use.** Anything a program has open, anything changed recently, and anything whose app is still running is skipped. If Saowei can't tell, it treats the item as in use. There is one exception: dependencies, caches and build output can be rebuilt, so you can check them by hand in a project you are using when you need the space. They are never selected by default, and daily cleaning skips them.
@@ -69,7 +82,10 @@ Three cases can't be undone from the holding area:
 
 Every item is checked during the scan and again just before cleaning. A fixed list of protected places, including keys, sign-ins, agent settings, skills and memory, can't be deleted even if a rule is wrong.
 
-## Three levels
+</details>
+
+<details>
+<summary><b>Three levels</b></summary>
 
 | Level | Meaning | Selected by default | When cleaned |
 |---|---|---|---|
@@ -79,22 +95,40 @@ Every item is checked during the scan and again just before cleaning. A fixed li
 
 Items in the holding area still take up disk space until they are deleted. Expired items are deleted the next time you scan in the app or when daily cleaning runs.
 
-## Build
+</details>
 
-You need:
+<details>
+<summary><b>Privacy</b></summary>
 
-- Rust 1.92 or later
-- Apple's command-line tools (`xcode-select --install`). The full Xcode isn't needed.
+Saowei makes no network connections and collects no data. Its holding area, cleaning log, usage history and settings stay on your Mac, in `~/Library/Application Support/Saowei`.
 
-```bash
-scripts/package.sh
-```
+To find projects and check what is in use, it reads the agents' local records, the list of running programs and the files they have open. None of this leaves your Mac.
 
-This creates `dist/扫尾.app`. Open it from Finder. It shows up as Saowei when your Mac is in English.
+</details>
 
-The command-line tool is inside the app, at `dist/扫尾.app/Contents/MacOS/saowei`. The examples below assume `saowei` is on your `PATH`.
+## More
 
-## Command line
+<details>
+<summary><b>Ask an agent</b></summary>
+
+Not sure what to clean? In the menu bar, choose Saowei → Copy Skill Install Prompt, and paste it to Claude Code or Codex. It installs the Saowei skill, takes a look, and tells you what it suggests cleaning and keeping. After that, just ask it to check what can be cleaned with Saowei.
+
+To place the skill file yourself, choose Export Skill… instead.
+
+- It only suggests. You still do the cleaning in Saowei. Refusing `--yes` prevents mistakes, but it can't hold back an agent that is free to run any command, so don't let it skip permission prompts.
+- Saowei itself never goes online. The agent does read folder names, and those go to the AI service behind it.
+
+</details>
+
+<details>
+<summary><b>Daily cleaning</b></summary>
+
+Daily cleaning is off by default, and you can only turn it on in the app after cleaning once by hand. It runs at 12:30, deletes expired items, moves Safe items to the holding area, and sends a notification. It never touches Review items. If more than 20G would be cleaned at once, it stops and asks you to look first.
+
+</details>
+
+<details>
+<summary><b>Command line</b></summary>
 
 Nothing is cleaned unless you add `--yes`.
 
@@ -121,20 +155,10 @@ Two more options for `clean`:
 
 `--yes` only works when you run it in a terminal. Agents and scripts are refused. `saowei auto` is the command the daily schedule runs, and it only works when daily cleaning is on.
 
-## Ask an agent
+</details>
 
-Not sure what to clean? In the menu bar, choose Saowei → Copy Skill Install Prompt, and paste it to Claude Code or Codex. It installs the Saowei skill, takes a look, and tells you what it suggests cleaning and keeping. After that, just ask it to check what can be cleaned with Saowei.
-
-To place the skill file yourself, choose Export Skill… instead.
-
-- It only suggests. You still do the cleaning in Saowei. Refusing `--yes` prevents mistakes, but it can't hold back an agent that is free to run any command, so don't let it skip permission prompts.
-- Saowei itself never goes online. The agent does read folder names, and those go to the AI service behind it.
-
-## Daily cleaning
-
-Daily cleaning is off by default, and you can only turn it on in the app after cleaning once by hand. It runs at 12:30, deletes expired items, moves Safe items to the holding area, and sends a notification. It never touches Review items. If more than 20G would be cleaned at once, it stops and asks you to look first.
-
-## Language
+<details>
+<summary><b>Language</b></summary>
 
 Saowei follows the system language. You can choose another one in the app or on the command line:
 
@@ -147,11 +171,27 @@ saowei lang system  # Follow macOS
 
 To switch for a single command, set `SAOWEI_LANG` to `en` or `zh`.
 
-## Privacy
+</details>
 
-Saowei makes no network connections and collects no data. Its holding area, cleaning log, usage history and settings stay on your Mac, in `~/Library/Application Support/Saowei`.
+<a id="build"></a>
 
-To find projects and check what is in use, it reads the agents' local records, the list of running programs and the files they have open. None of this leaves your Mac.
+<details>
+<summary><b>Build it yourself</b></summary>
+
+You need:
+
+- Rust 1.92 or later
+- Apple's command-line tools (`xcode-select --install`). The full Xcode isn't needed.
+
+```bash
+scripts/package.sh
+```
+
+This creates `dist/扫尾.app`. Open it from Finder. It shows up as Saowei when your Mac is in English.
+
+The command-line tool is inside the app, at `dist/扫尾.app/Contents/MacOS/saowei`. The examples below assume `saowei` is on your `PATH`.
+
+</details>
 
 ## Documentation
 
