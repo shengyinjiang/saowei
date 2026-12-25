@@ -257,7 +257,7 @@ function home() {
     big,
     el('button', {
       className: 'round', disabled: !list.length, onclick: confirmClean, 'aria-label': L(`清理 ${total}`, `Clean ${total}`),
-      'data-tip': `${L(`清理 ${total}`, `Clean ${total}`)}\n${L('先在暂存区放 3 天，到期自动删除', 'Held for 3 days, then deleted')}`,
+      'data-tip': `${L(`清理 ${total}`, `Clean ${total}`)}\n${L('点了先给你确认，不会马上清', 'You confirm first. Nothing is cleaned right away')}\n${L('清掉的在暂存区放 3 天，期间能放回原处', 'Cleaned items are held for 3 days and can be put back')}`,
     }, glyph('brush-cleaning')),
     el('div', { className: 'meter', tabIndex: 0, 'data-tip': `${L(`磁盘可用 ${size(r.disk_free)}`, `${size(r.disk_free)} free`)}\n${L(`共 ${size(r.disk_total)}，蓝色是可以放心清的部分`, `of ${size(r.disk_total)}. Blue is what's safe to clean`)}` }, bar(Math.max(0, used - safe)), bar(safe)),
     el('div', { className: 'chips' }, ...chips),
@@ -336,7 +336,7 @@ function tile({ rule, items: list }, can, isOpen, named) {
   const why = [...reasons].filter(([, b]) => b >= 2 ** 20).map(([t, b]) => `${t} ${size(b)}`).join(L('，', ', '));
   const picked = !good.length ? '' : on === good.length ? L('已选上，会被清理', 'Selected, will be cleaned') : on ? L(`选了 ${on} 项，共 ${good.length} 项`, `${on} of ${good.length} selected`) : L('没有选，不会清理', 'Not selected, will not be cleaned');
   const tip = [`${nameOf(rule)}${L('（', ' (')}${LEVEL[rule.level]}${L('）', ')')}`, describe(rule),
-    keep ? '' : L(`能清 ${size(can)}，共 ${size(total)}`, `${size(can)} cleanable of ${size(total)}`), why, picked, L('点一下，看里面有什么', 'Click to see what is inside')].filter(Boolean).join('\n');
+    keep ? '' : L(`能清 ${size(can)}，共 ${size(total)}`, `${size(can)} cleanable of ${size(total)}`), why, picked, L('点一下只是看里面有什么，不会清理', 'Clicking only shows what is inside. It cleans nothing')].filter(Boolean).join('\n');
   const mark = keep ? 'lock' : !good.length ? 'clock' : on ? 'check' : null;
   const cls = ['tile', keep || !good.length ? 'off' : '', on && on === good.length ? 'on' : on ? 'some' : '', isOpen ? 'open' : '', named ? 'named' : ''].join(' ');
   return el('div', { className: cls },
@@ -360,7 +360,7 @@ function check(list, label) {
 function hint(list, text) {
   const good = list.filter(cleanable);
   if (!good.length) return el('label', { className: 'hint' }, el('span'), text || L('现在没有能清的', 'Nothing can be cleaned right now'));
-  return el('label', { className: 'hint' }, check(good, L('全选', 'Select all')), L('勾选的会被清理', 'Checked items will be cleaned'),
+  return el('label', { className: 'hint' }, check(good, L('全选', 'Select all')), L('要清哪个就勾哪个，清理前会再让你确认', 'Check what you want cleaned. You confirm before anything is cleaned'),
     el('span', { className: 'gap' }), L(`已选 ${size(sum(good.filter((i) => state.picked.has(i.id)), free))}`, `${size(sum(good.filter((i) => state.picked.has(i.id)), free))} selected`));
 }
 function ruleList({ rule, items: list }) {
@@ -441,7 +441,7 @@ function renderFoot() {
   if (!list.length) return;
   const total = size(sum(list, free));
   $('clean').replaceChildren(glyph('brush-cleaning'), total);
-  $('clean').dataset.tip = `${L(`清理勾选的 ${items(list.length)}`, `Clean the ${items(list.length)} you checked`)}\n${L('先放进暂存区，可以放回原处', 'They go to the holding area first and can be put back')}`;
+  $('clean').dataset.tip = `${L(`清理勾选的 ${items(list.length)}`, `Clean the ${items(list.length)} you checked`)}\n${L('点了先给你确认，不会马上清', 'You confirm first. Nothing is cleaned right away')}\n${L('清掉的先放进暂存区，能放回原处', 'Cleaned items go to the holding area and can be put back')}`;
   $('clean').setAttribute('aria-label', L(`清理勾选的 ${items(list.length)}，共 ${total}`, `Clean the ${items(list.length)} you checked, ${total}`));
 }
 
@@ -465,21 +465,34 @@ function confirmClean() {
   ].filter(([, l]) => l.length);
   const found = sum(list, (i) => i.outcomes?.count || 0);
   const keep = el('input', { type: 'checkbox', checked: true });
-  const now = el('input', { type: 'checkbox' });
+  // 勾上"立刻删除"后，上面的说明和按钮跟着变，不能还写着暂存 3 天。
+  const now = el('input', {
+    type: 'checkbox', onchange: () => {
+      const row = rows[0];
+      row[0].textContent = now.checked ? L('立刻删除', 'Delete now') : parts[0][0];
+      row[1].textContent = now.checked ? L(`${items(soon.length)}，${size(sum(soon, free))}。不能恢复，马上腾出空间。`, `${items(soon.length)}, ${size(sum(soon, free))}. This can't be undone. The space is freed right away.`) : detail(parts[0]);
+      row.forEach((x) => x.classList.toggle('danger', now.checked));
+      go.textContent = now.checked ? L('删除', 'Delete') : L('清理', 'Clean');
+      go.classList.toggle('bad', now.checked);
+    },
+  });
+  const detail = ([, l, d]) => L(`${items(l.length)}，${size(sum(l, free))}。${d}`, `${items(l.length)}, ${size(sum(l, free))}. ${d}`);
+  const rows = parts.map((x) => [el('dt', {}, x[0]), el('dd', {}, detail(x))]);
   const total = size(sum(list, free));
-  dialog(
-    el('h2', {}, L(`清理 ${items(list.length)}，共 ${total}`, `Clean ${items(list.length)}, ${total}`)),
-    el('dl', {}, ...parts.flatMap(([n, l, d]) => [el('dt', {}, n), el('dd', {}, L(`${items(l.length)}，${size(sum(l, free))}。${d}`, `${items(l.length)}, ${size(sum(l, free))}. ${d}`))])),
-    found ? el('label', {}, keep, el('span', {}, L(`先把里面的 ${found} 个成果（报告、视频、文档）复制到“扫尾存档”文件夹`, `First copy the ${found} files of your work inside (reports, videos, documents) to the “Saowei Archive” folder`))) : null,
-    soon.length ? el('label', {}, now, el('span', {}, L(`急着用空间：${size(sum(soon, free))} 不留 3 天，立刻删除，不能恢复`, `Need the space now: delete ${size(sum(soon, free))} right away instead of holding it. This can't be undone`))) : null,
-    el('div', { className: 'buttons' },
-      el('button', { className: 'plain', onclick: close }, L('取消', 'Cancel')),
-      el('button', {
+  const go = el('button', {
         className: 'main', onclick: () => {
           dialog(el('h2', {}, L('正在清理', 'Cleaning')), el('p', {}, L('动手前会把每一项再检查一遍，请先不要关闭窗口。', 'Every item is checked again before it is touched. Keep this window open.')));
           send({ cmd: 'clean', ids: list.map((i) => i.id), rescue: found > 0 && keep.checked, now: now.checked });
         },
-      }, L('清理', 'Clean'))),
+      }, L('清理', 'Clean'));
+  dialog(
+    el('h2', {}, L(`清理 ${items(list.length)}，共 ${total}`, `Clean ${items(list.length)}, ${total}`)),
+    el('dl', {}, ...rows.flat()),
+    found ? el('label', {}, keep, el('span', {}, L(`先把里面的 ${found} 个成果（报告、视频、文档）复制到“扫尾存档”文件夹`, `First copy the ${found} files of your work inside (reports, videos, documents) to the “Saowei Archive” folder`))) : null,
+    soon.length ? el('label', {}, now, el('span', {}, L(`急着用空间：${size(sum(soon, free))} 不留 3 天，立刻删除，不能恢复`, `Need the space now: delete ${size(sum(soon, free))} right away instead of holding it. This can't be undone`))) : null,
+    el('div', { className: 'buttons' },
+      el('button', { className: 'plain', onclick: close }, L('取消', 'Cancel')),
+      go),
   );
 }
 

@@ -175,4 +175,5 @@ dialog[open] { animation: pop .18s ease-out; }
 .tile.open > button { background: var(--pick); }
 .tile.open.on > button, .tile.open.some > button { background: color-mix(in srgb, var(--blue) 22%, var(--card)); }
 .tile.open::after { content: ""; position: absolute; left: 50%; bottom: -13px; margin-left: -6px; border: 6px solid transparent; border-top-color: var(--soft); border-bottom: 0; }
+.main.bad { background: var(--bad); transition: none; } dialog dd.danger { color: var(--bad); }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
