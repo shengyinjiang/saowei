@@ -309,12 +309,11 @@ function agentPage(id) {
   rules.sort((a, b) => can(b) - can(a) || sum(b.items, bytes) - sum(a.items, bytes));
   const open = rules.find((g) => g.rule.id === state.tile);
   const spaces = state.report.workspaces.filter((w) => id === 'workspace' || w.agents.includes(id));
-  const all = state.report.items.filter((i) => cleanable(i) && (ruleOf(i).agent === id || spaces.some((w) => w.path === i.workspace)));
   const grew = state.growth?.agents[id] || 0;
   return el('div', {},
     el('div', { className: 'head' }, icon(id), el('h1', {}, agentName(id)), el('span', { className: 'gap' }),
       grew > 100 * 2 ** 20 ? el('span', { className: 'chip', 'data-tip': `${L('新增', 'Added')}\n${L(`和 ${when(state.growth.since)} 比`, `Compared with ${when(state.growth.since)}`)}` }, glyph('trending-up'), size(grew)) : null,
-      el('span', { className: 'can', 'data-tip': L('现在能清\n包括它用过的工作目录', 'Cleanable now\nIncluding the projects it worked in') }, size(sum(all, free))),
+      el('span', { className: 'can', 'data-tip': id === 'workspace' ? L('现在能清', 'Cleanable now') : L('现在能清\n只算上面这些方块，不含下面的工作目录', 'Cleanable now\nThe tiles above only, not the projects below') }, size(sum(rules, can))),
       el('span', { className: 'soft', 'data-tip': L('一共占用', 'Total size') }, size(agentSize(id)))),
     el('div', { className: 'tiles' }, ...rules.map((g) => tile(g, can(g)))),
     open ? ruleList(open) : spaceList(spaces, id));
@@ -528,8 +527,10 @@ function group(key, g, middle, actions, tail) {
       button(open ? 'chevron-down' : 'chevron-right', open ? L('收起', 'Collapse') : L(`展开 ${items(g.all.length)}`, `Show ${items(g.all.length)}`), () => { state.listed.set(key, open ? 0 : 60); state.fresh = key; render(); })),
     pathList(key, g.all, tail));
 }
-function nothing(name, tip) {
-  return el('div', { className: 'empty' }, glyph(name, tip));
+/** 空页面要写明是什么、什么时候会有内容，不能只放一个图标。 */
+function nothing(name, text) {
+  const [title, detail] = text.split('\n');
+  return el('div', { className: 'blank' }, glyph(name), el('b', {}, title), el('span', {}, detail));
 }
 function confirmPurge(list, title) {
   dialog(el('h2', {}, title), el('p', {}, L('删除后不能恢复，立刻腾出空间。', "This can't be undone. The space is freed right away.")),
