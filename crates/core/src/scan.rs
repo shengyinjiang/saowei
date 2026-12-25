@@ -54,7 +54,7 @@ impl Status {
         match self {
             Status::Ready => crate::tr!("可以清", "Can be cleaned"),
             Status::HasOutcome => crate::tr!("里面有成果", "Holds your work"),
-            Status::Active => crate::tr!("项目最近还在用，可以自己选", "Project in use, your choice"),
+            Status::Active => crate::tr!("最近用过，默认不勾", "Used recently, not checked by default"),
             Status::Recent => crate::tr!("最近还在用", "Used recently"),
             Status::InUse => crate::tr!("有程序在用", "In use by a program"),
             Status::NeedsQuit(app) => crate::tr!("退出 {app} 后可清", "Quit {app} first"),

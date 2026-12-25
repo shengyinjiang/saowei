@@ -9,6 +9,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Added
 
 - Usage page: how much each agent takes in total, split into the app, its data, and what can be cleaned. Check an agent to clean its Safe items right there, and the numbers update afterwards.
+- Cleaning shows its progress: how many items are done, how much is cleaned, and what is being cleaned right now.
+- Sort any list and the Usage page by size or by time. Click again to reverse.
 - Saowei tells you when folders couldn't be scanned for lack of permission, and how to allow it.
 - Never clean this: click the shield on a project or an item, and neither you nor daily cleaning will touch it.
 - The Saowei menu has the version, the license, Export Skill, and Copy Skill Install Prompt.

@@ -53,6 +53,8 @@ Every rule is in [`rules.toml`](crates/core/rules/rules.toml). For a readable ve
 
 The Usage page shows how much each agent takes in total: the app, all of its data, and how much of that can be cleaned now. Check an agent to clean its Safe items right there. Your projects are not included.
 
+Every list can be sorted by size or by time. Click again to reverse.
+
 When folders couldn't be scanned for lack of permission, the Overview page says how many. Click it to see where and how to allow it.
 
 To keep a project for good, click the shield to its right. Neither you nor daily cleaning will touch it. Click again to undo.

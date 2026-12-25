@@ -573,6 +573,31 @@ fn usage_counts_the_app_and_all_data_once() {
 }
 
 #[test]
+fn cleaning_reports_progress() {
+    let lab = Lab::new(60);
+    let repo = idle_project(&lab);
+    write(&repo.join(".venv/pyvenv.cfg"), "x");
+    let r = lab.scan();
+    let ids: Vec<String> = r.items.iter().filter(|i| i.preselect).map(|i| i.id.clone()).collect();
+    let opts = Options {
+        rescue: false,
+        now: true,
+        auto: false,
+    };
+    let mut steps = Vec::new();
+    let s = clean::run_all(&lab.env, &r, &ids, &opts, &InUse::none(), &mut |p| steps.push(p));
+    assert_eq!(steps.len(), ids.len() + 1);
+    assert!(steps[0].done == 0 && !steps[0].shown.is_empty());
+    assert!(
+        steps
+            .windows(2)
+            .all(|w| w[0].part <= w[1].part && w[0].cleaned <= w[1].cleaned)
+    );
+    let end = steps.last().unwrap();
+    assert!(end.done == end.total && end.part == 1.0 && end.cleaned == s.deleted);
+}
+
+#[test]
 fn places_without_permission_are_reported() {
     use std::os::unix::fs::PermissionsExt;
     let lab = Lab::new(60);

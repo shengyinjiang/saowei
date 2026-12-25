@@ -7,7 +7,7 @@ use crate::rules::{Kind, Rule};
 use crate::scan::{self, Item, Report};
 use crate::{fsx, keep, quarantine, rescue, safety, workspace, worktree};
 use serde::Serialize;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 
 #[derive(Debug, Clone, Serialize)]
@@ -43,6 +43,19 @@ pub struct Summary {
     pub free_after: u64,
 }
 
+/// 清到哪了，边清边告诉界面。
+#[derive(Debug, Clone, Serialize)]
+pub struct Progress {
+    pub done: usize,
+    pub total: usize,
+    /// 已经清掉的大小。
+    pub cleaned: u64,
+    /// 0 到 1。按项数和大小各算一半：小文件多时在动，大文件也占得上份量。
+    pub part: f64,
+    /// 正在清的这一项。全部做完时是空的。
+    pub shown: String,
+}
+
 pub struct Options {
     /// 先把成果复制到存档目录。
     pub rescue: bool,
@@ -56,7 +69,29 @@ pub fn run(env: &Env, report: &Report, ids: &[String], opts: &Options) -> Summar
     run_with(env, report, ids, opts, &InUse::snapshot())
 }
 
+/// 边清边报进度。每清一项之前报一次，全部做完再报一次。
+pub fn run_watched(
+    env: &Env,
+    report: &Report,
+    ids: &[String],
+    opts: &Options,
+    watch: &mut dyn FnMut(Progress),
+) -> Summary {
+    run_all(env, report, ids, opts, &InUse::snapshot(), watch)
+}
+
 pub fn run_with(env: &Env, report: &Report, ids: &[String], opts: &Options, inuse: &InUse) -> Summary {
+    run_all(env, report, ids, opts, inuse, &mut |_| {})
+}
+
+pub fn run_all(
+    env: &Env,
+    report: &Report,
+    ids: &[String],
+    opts: &Options,
+    inuse: &InUse,
+    watch: &mut dyn FnMut(Progress),
+) -> Summary {
     let free = || env::disk_space(&env.home).map_or(0, |d| d.0);
     let mut sum = Summary {
         free_before: free(),
@@ -64,7 +99,23 @@ pub fn run_with(env: &Env, report: &Report, ids: &[String], opts: &Options, inus
     };
     let archive = env.archive_dir.join(env::local_stamp(env.now));
     let mut projects: HashMap<&PathBuf, bool> = HashMap::new();
-    for item in report.items.iter().filter(|i| ids.contains(&i.id)) {
+    let ids: HashSet<&String> = ids.iter().collect();
+    let list: Vec<&Item> = report.items.iter().filter(|i| ids.contains(&i.id)).collect();
+    let all: u64 = list.iter().map(|i| i.bytes).sum();
+    let mut seen = 0;
+    let progress = |done: usize, seen: u64, sum: &Summary, shown: &str| {
+        let share = |a: f64, b: f64| if b > 0.0 { a / b } else { 1.0 };
+        Progress {
+            done,
+            total: list.len(),
+            cleaned: sum.deleted + sum.stashed + sum.quarantined,
+            part: (share(done as f64, list.len() as f64) + share(seen as f64, all as f64)) / 2.0,
+            shown: shown.to_owned(),
+        }
+    };
+    for (n, item) in list.iter().copied().enumerate() {
+        watch(progress(n, seen, &sum, &item.shown));
+        seen += item.bytes;
         let rule = report.rule_of(item);
         // 用户明知项目在用还选了它，项目有改动是正常的。
         let active = item.status == scan::Status::Active;
@@ -102,6 +153,7 @@ pub fn run_with(env: &Env, report: &Report, ids: &[String], opts: &Options, inus
             outcome,
         });
     }
+    watch(progress(list.len(), seen, &sum, ""));
     sum.free_after = free();
     sum
 }

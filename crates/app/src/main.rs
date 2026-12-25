@@ -13,6 +13,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::{Arc, mpsc};
+use std::time::{Duration, Instant};
 use tao::dpi::LogicalSize;
 use tao::event::{Event, WindowEvent};
 use tao::event_loop::{ControlFlow, EventLoopBuilder};
@@ -84,7 +85,8 @@ fn main() {
             archive: None,
         };
         for req in rx {
-            for reply in worker.handle(req) {
+            let now = proxy.clone();
+            for reply in worker.handle(req, &mut |v| drop(now.send_event(v))) {
                 if proxy.send_event(reply).is_err() {
                     return;
                 }
@@ -182,7 +184,7 @@ fn stdio() {
     };
     for line in std::io::stdin().lines().map_while(Result::ok) {
         let replies = match serde_json::from_str::<Request>(&line) {
-            Ok(req) => worker.handle(req),
+            Ok(req) => worker.handle(req, &mut |_| {}),
             Err(e) => vec![error(e.to_string())],
         };
         println!("{}", Value::from(replies));
@@ -268,7 +270,8 @@ struct Worker {
 }
 
 impl Worker {
-    fn handle(&mut self, req: Request) -> Vec<Value> {
+    /// `emit` 用来在做完之前先报进度。
+    fn handle(&mut self, req: Request, emit: &mut dyn FnMut(Value)) -> Vec<Value> {
         // 每次都重新取时间，窗口开很久也不会用旧时间判断。
         let env = match Env::detect() {
             Ok(e) => e,
@@ -298,7 +301,8 @@ impl Worker {
                     Ok(l) => l,
                     Err(e) => return vec![error(e)],
                 };
-                let sum = clean::run(
+                let mut last: Option<Instant> = None;
+                let sum = clean::run_watched(
                     &env,
                     report,
                     &ids,
@@ -306,6 +310,13 @@ impl Worker {
                         rescue,
                         now,
                         auto: false,
+                    },
+                    // 小文件一秒能清几百个，隔一会儿报一次就够了；最后一次一定报。
+                    &mut |p| {
+                        if p.done == p.total || last.is_none_or(|t| t.elapsed() >= Duration::from_millis(60)) {
+                            last = Some(Instant::now());
+                            emit(json!({"type": "progress", "data": p}));
+                        }
                     },
                 );
                 let gone = |id: &str| {
