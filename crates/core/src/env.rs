@@ -22,7 +22,7 @@ impl Env {
         let now = unix_now();
         if let Some(root) = std::env::var_os("SAOWEI_ROOT") {
             let root = std::fs::canonicalize(&root)
-                .map_err(|e| format!("SAOWEI_ROOT 指向的目录打不开：{e}"))?;
+                .map_err(|e| crate::tr!("SAOWEI_ROOT 指向的目录打不开：{e}", "Can't open the SAOWEI_ROOT folder: {e}"))?;
             // 演示用的文件都是刚建的，把时间拨快，它们才会显示成旧文件。
             let days: i64 = std::env::var("SAOWEI_DAYS").ok().and_then(|d| d.parse().ok()).unwrap_or(0);
             return Ok(Self::rooted(&root, now + days * 86400));
@@ -30,10 +30,10 @@ impl Env {
         let home = std::env::var_os("HOME")
             .map(PathBuf::from)
             .filter(|p| p.is_absolute())
-            .ok_or("找不到用户目录")?;
+            .ok_or(crate::tr!("找不到用户目录", "Can't find your home folder"))?;
         Ok(Self {
             data_dir: home.join("Library/Application Support/Saowei"),
-            archive_dir: home.join("扫尾存档"),
+            archive_dir: home.join(crate::i18n::pick("扫尾存档", "Saowei Archive")),
             home,
             tmp: PathBuf::from("/private/tmp"),
             uid: uid(),
@@ -45,7 +45,7 @@ impl Env {
         let home = root.join("home");
         Self {
             data_dir: home.join("Library/Application Support/Saowei"),
-            archive_dir: home.join("扫尾存档"),
+            archive_dir: home.join(crate::i18n::pick("扫尾存档", "Saowei Archive")),
             home,
             tmp: root.join("tmp"),
             uid: uid(),

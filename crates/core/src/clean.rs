@@ -85,18 +85,18 @@ fn recheck(env: &Env, rule: &Rule, item: &Item, inuse: &InUse) -> Result<(), Str
         return Err(item.status.label());
     }
     if let Some(app) = rule.quit.iter().find(|a| inuse.app_running(a)) {
-        return Err(format!("{} 开着", app.trim_end_matches(".app")));
+        return Err(crate::tr!("{} 开着", "{} is open", app.trim_end_matches(".app")));
     }
     let mut newest = 0;
     for p in item.all_paths() {
         safety::check(env, rule, p)?;
         if inuse.uses(p) {
-            return Err("有程序在用".into());
+            return Err(crate::tr!("有程序在用", "In use by a program").into());
         }
         newest = newest.max(fsx::measure(p).newest);
     }
     if newest > item.newest || scan::is_recent(env, rule, newest) {
-        return Err("扫描之后又有改动".into());
+        return Err(crate::tr!("扫描之后又有改动", "Changed since the scan").into());
     }
     Ok(())
 }
@@ -119,7 +119,8 @@ fn clean_one(
                 at: env.now,
                 action: Action::WorktreeRemoved,
                 auto: opts.auto,
-                name: rule.name.clone(),
+                rule: rule.id.clone(),
+                name: rule.title().to_owned(),
                 from: vec![item.path.clone()],
                 bytes: item.bytes,
                 files: item.files,
@@ -132,11 +133,11 @@ fn clean_one(
         && let Some(o) = &item.outcomes
     {
         let name = item.path.file_name().unwrap_or_default();
-        let dest = archive.join(&rule.name).join(name);
+        let dest = archive.join(rule.title()).join(name);
         sum.rescued += rescue::save(&item.path, &o.files, &dest)?;
         sum.archive = Some(archive.to_path_buf());
     }
-    let id = quarantine::put(env, item, &rule.name, opts.auto)?;
+    let id = quarantine::put(env, item, rule.title(), opts.auto)?;
     if item.quarantine {
         return Ok(Outcome::Quarantined);
     }

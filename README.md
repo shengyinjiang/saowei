@@ -1,8 +1,10 @@
 # 扫尾
 
-清理 AI Agent 留在 Mac 上的垃圾数据。支持 Claude Code、Claude 桌面端、Codex、Antigravity（agy）、WorkBuddy、豆包、Cursor、通义灵码、ego lite，以及它们共用的开发缓存。
+清理 AI Agent 留在 Mac 上的垃圾数据。支持 Claude（命令行和桌面端）、Codex、Antigravity（agy）、WorkBuddy、豆包、Cursor、通义灵码、ego lite，以及它们共用的开发缓存。
 
-用 Rust 写成，只支持 macOS 14 以上。不联网，不收集任何数据。
+用 Rust 写成，只支持 macOS 14 以上。不联网，不收集任何数据。界面有简体中文和英文，跟随系统语言。
+
+*Saowei cleans up what AI agents leave behind on a Mac. The app and the command-line tool are available in Simplified Chinese and English and follow the system language.*
 
 ## 使用
 

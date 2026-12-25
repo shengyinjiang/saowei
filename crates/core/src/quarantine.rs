@@ -34,6 +34,7 @@ impl Entry {
             at: env.now,
             action,
             auto,
+            rule: self.rule.clone(),
             name: self.name.clone(),
             from: self.from.clone(),
             bytes: self.bytes,
@@ -75,7 +76,7 @@ pub fn put(env: &Env, item: &Item, rule_name: &str, auto: bool) -> Result<String
         biggest: log::biggest(&item.path),
         from: item.all_paths().cloned().collect(),
     };
-    fs::create_dir_all(&dir).map_err(|e| format!("建不了暂存目录：{e}"))?;
+    fs::create_dir_all(&dir).map_err(|e| crate::tr!("建不了暂存目录：{e}", "Can't create the holding folder: {e}"))?;
     // 先写说明再挪，中途断电也知道东西原来在哪。
     let info = serde_json::to_vec_pretty(&entry).map_err(|e| e.to_string())?;
     fs::write(dir.join("info.json"), info).map_err(|e| format!("写不了暂存说明：{e}"))?;
@@ -88,7 +89,7 @@ pub fn put(env: &Env, item: &Item, rule_name: &str, auto: bool) -> Result<String
             if (0..entry.from.len()).all(|j| !exists(&dir.join(j.to_string()))) {
                 let _ = fs::remove_dir_all(&dir);
             }
-            return Err(format!("移不过去：{e}"));
+            return Err(crate::tr!("移不过去：{e}", "Couldn't move it: {e}"));
         }
     }
     log::write(&log, &entry.record(env, Action::Stashed, auto))?;
@@ -96,7 +97,7 @@ pub fn put(env: &Env, item: &Item, rule_name: &str, auto: bool) -> Result<String
 }
 
 fn find(env: &Env, id: &str) -> Result<(PathBuf, Entry), String> {
-    let entry = list(env).into_iter().find(|e| e.id == id).ok_or("暂存区里没有这一项")?;
+    let entry = list(env).into_iter().find(|e| e.id == id).ok_or(crate::tr!("暂存区里没有这一项", "That item isn't in the holding area"))?;
     Ok((root(env).join(&entry.id), entry))
 }
 
@@ -106,18 +107,18 @@ pub fn restore(env: &Env, id: &str) -> Result<Vec<PathBuf>, String> {
     let stored = |i: usize| dir.join(i.to_string());
     for (i, to) in entry.from.iter().enumerate() {
         if exists(&stored(i)) && exists(to) {
-            return Err(format!("原来的位置已经有新内容：{}", env.display(to)));
+            return Err(crate::tr!("原来的位置已经有新内容：{}", "Something new is already at the original place: {}", env.display(to)));
         }
     }
     for (i, to) in entry.from.iter().enumerate() {
         if exists(&stored(i)) {
-            let parent = to.parent().ok_or("原来的位置不正确")?;
+            let parent = to.parent().ok_or(crate::tr!("原来的位置不正确", "The original place isn't valid"))?;
             fs::create_dir_all(parent)
                 .and_then(|()| fs::rename(stored(i), to))
-                .map_err(|e| format!("放不回去：{e}"))?;
+                .map_err(|e| crate::tr!("放不回去：{e}", "Couldn't put it back: {e}"))?;
         }
     }
-    fs::remove_dir_all(&dir).map_err(|e| format!("已放回，但暂存说明没删掉：{e}"))?;
+    fs::remove_dir_all(&dir).map_err(|e| crate::tr!("已放回，但暂存说明没删掉：{e}", "Put back, but couldn't remove the holding note: {e}"))?;
     log::write(&log, &entry.record(env, Action::Restored, false))?;
     Ok(entry.from)
 }
@@ -147,10 +148,10 @@ fn remove(env: &Env, id: &str, action: Action, auto: bool) -> Result<u64, String
     for i in 0..entry.from.len() {
         let p = dir.join(i.to_string());
         if exists(&p) {
-            delete(&p).map_err(|e| format!("没删干净：{e}"))?;
+            delete(&p).map_err(|e| crate::tr!("没删干净：{e}", "Couldn't delete everything: {e}"))?;
         }
     }
-    fs::remove_dir_all(&dir).map_err(|e| format!("没删干净：{e}"))?;
+    fs::remove_dir_all(&dir).map_err(|e| crate::tr!("没删干净：{e}", "Couldn't delete everything: {e}"))?;
     log::write(&log, &entry.record(env, action, auto))?;
     Ok(entry.bytes)
 }

@@ -1,6 +1,12 @@
-'use strict';
 const $ = (id) => document.getElementById(id);
 const send = (m) => window.ipc.postMessage(JSON.stringify(m));
+
+/* ── 语言：简体中文和英文，由程序按系统语言定好 ── */
+const EN = window.LANG === 'en';
+const L = (zh, en) => (EN ? en : zh);
+const nameOf = (x) => (EN ? x.name_en : x.name);
+document.documentElement.lang = EN ? 'en' : 'zh-CN';
+document.title = L('扫尾', 'Saowei');
 
 /** 建一个元素。文字一律走 textContent，文件名里有什么都不会被当成网页代码。 */
 function el(tag, props, ...kids) {
@@ -19,27 +25,28 @@ function size(b) {
   if (b >= 2 ** 20) return Math.round(b / 2 ** 20) + 'M';
   return Math.round(b / 1024) + 'K';
 }
-function ago(ts) {
-  const h = (state.report.taken_at - ts) / 3600;
-  if (h < 1) return '刚刚有改动';
-  return h < 48 ? `${Math.floor(h)} 小时没动` : `${Math.floor(h / 24)} 天没动`;
-}
 function when(ts) {
-  return new Date(ts * 1000).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+  return new Date(ts * 1000).toLocaleString(EN ? 'en-US' : 'zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 }
+function days(ts) {
+  const h = (state.report.taken_at - ts) / 3600;
+  if (h < 24) return L('今天', 'today');
+  return L(`${Math.floor(h / 24)} 天`, `${Math.floor(h / 24)}d`);
+}
+const items = (n) => L(`${n} 项`, n === 1 ? '1 item' : `${n} items`);
 
-const LEVEL = { safe: '放心清', confirm: '要你看', keep: '只提示' };
+const LEVEL = { safe: L('放心清', 'Safe'), confirm: L('要你看', 'Review'), keep: L('只提示', 'Listed only') };
 const state = { report: null, growth: null, icons: {}, stash: [], log: [], auto: { on: false, allowed: false }, picked: new Set(), listed: new Map(), tile: null, busy: true, view: 'home' };
 
-const describe = (r) => r.why + (r.level === 'keep' ? '' : '清掉后：') + r.effect;
+const describe = (r) => (EN ? `${r.why_en}${r.level === 'keep' ? ' ' : ' After cleaning: '}${r.effect_en}` : `${r.why}${r.level === 'keep' ? '' : '清掉后：'}${r.effect}`);
 const cleanable = (i) => i.status.kind === 'ready' || i.status.kind === 'has_outcome';
 const sum = (list, f) => list.reduce((n, i) => n + f(i), 0);
 const free = (i) => i.reclaim;
 const bytes = (i) => i.bytes;
 const ruleOf = (i) => state.rules.get(i.rule);
 const statusText = (s) => ({
-  ready: '可以清', has_outcome: '里面有成果', recent: '最近还在用', in_use: '有程序在用',
-  needs_quit: `退出 ${s.text} 后可清`, protected: s.text, keep: '只提示',
+  ready: L('可以清', 'Can be cleaned'), has_outcome: L('里面有成果', 'Holds your work'), recent: L('最近还在用', 'Used recently'),
+  in_use: L('有程序在用', 'In use by a program'), needs_quit: L(`退出 ${s.text} 后可清`, `Quit ${s.text} first`), protected: s.text, keep: L('只提示', 'Listed only'),
 })[s.kind];
 
 window.saowei = {
@@ -52,6 +59,7 @@ window.saowei = {
       if (m.icons) state.icons = m.icons;
       if (fresh) {
         state.growth = m.growth;
+        state.count = true;
         state.picked = new Set(m.data.items.filter((i) => i.preselect).map((i) => i.id));
       }
       const alive = new Set(m.data.items.map((i) => i.id));
@@ -138,19 +146,20 @@ for (const on of ['mouseover', 'focusin']) document.addEventListener(on, (e) => 
 for (const off of ['mouseleave', 'mousedown', 'focusout', 'scroll']) document.addEventListener(off, hideTip, true);
 
 const RULE_ICON = [
-  [/session|project$|-tmp/, 'file-clock'], [/transcript|codex-session/, 'message-square'], [/history/, 'file-diff'], [/version|release|agent-old/, 'package'],
+  [/session|project$|-tmp/, 'file-clock'], [/transcript/, 'message-square'], [/history/, 'file-diff'], [/version|release|agent-old/, 'package'],
   [/log/, 'scroll-text'], [/upload/, 'paperclip'], [/image/, 'image'], [/audio/, 'mic'], [/worktree/, 'git-branch'], [/workspace/, 'folder-clock'],
-  [/backup/, 'archive'], [/update|staging/, 'package'], [/trash/, 'trash-2'], [/index|cache|npm|npx|bun|pip|uv/, 'layers'],
+  [/backup/, 'archive'], [/update|staging/, 'download'], [/trash/, 'trash-2'], [/index|cache|npm|npx|bun|pip|uv/, 'layers'],
   [/deps/, 'boxes'], [/test|playwright/, 'camera'], [/build/, 'hammer'], [/untracked/, 'folder-x'], [/data/, 'message-square'], [/runtime|vm|model/, 'cpu'],
 ];
-const ruleIcon = (r) => (r.id === 'claude-transcript' || r.id === 'codex-session' ? 'message-square' : (RULE_ICON.find(([re]) => re.test(r.id)) || [0, 'folder'])[1]);
+const ruleIcon = (r) => (r.id === 'codex-session' ? 'message-square' : (RULE_ICON.find(([re]) => re.test(r.id)) || [0, 'folder'])[1]);
 const STATUS_ICON = { has_outcome: 'star', recent: 'clock', in_use: 'activity', needs_quit: 'power', protected: 'lock', keep: 'lock' };
+const CHECK_HINT = L('勾选的会被清理', 'Checked items will be cleaned');
 
 /* ── 框架：左边选，右边看 ── */
 const itemsOf = (agent) => state.report.items.filter((i) => ruleOf(i).agent === agent);
 const agentSize = (id) => (id === 'workspace' ? sum(state.report.workspaces, bytes) : sum(itemsOf(id), bytes));
-const agentName = (id) => state.report.agents.find((a) => a.id === id)?.name || id;
-const VIEW_ICON = { home: 'house', stash: 'archive', log: 'history', rules: 'book-open', workspace: 'folders', dev: 'wrench' };
+const agentName = (id) => { const a = state.report.agents.find((x) => x.id === id); return a ? nameOf(a) : id; };
+const VIEW_ICON = { home: 'house', stash: 'archive', log: 'history', rules: 'book-open', workspace: 'folders', dev: 'terminal' };
 
 function render() {
   hideTip();
@@ -162,6 +171,7 @@ function render() {
   $('main').dataset.view = v;
   $('main').scrollTop = at;
   renderFoot();
+  state.fresh = null;
 }
 function go(view) {
   state.view = view;
@@ -177,20 +187,23 @@ function icon(id, tip) {
 }
 function renderSide() {
   const row = (id, tip) => el('button', { 'aria-current': state.view === id ? 'page' : 'false', 'data-tip': tip, 'aria-label': tip, onclick: () => go(id) }, icon(id));
-  const kids = [row('home', '概览')];
+  const kids = [row('home', L('概览', 'Overview'))];
   if (state.report) {
     const agents = state.report.agents.map((a) => ({ ...a, n: agentSize(a.id) })).filter((a) => a.n > 0);
-    const line = (a) => row(a.id, `${a.name}\n${size(a.n)}`);
-    kids.push(line(agents.find((a) => a.id === 'workspace') || { id: 'workspace', name: '工作目录', n: 0 }), el('hr'));
-    kids.push(...agents.filter((a) => !['workspace', 'dev'].includes(a.id)).sort((a, b) => b.n - a.n).map(line));
+    const line = (a) => row(a.id, `${nameOf(a)}\n${size(a.n)}`);
+    const projects = agents.find((a) => a.id === 'workspace');
+    if (projects) kids.push(line(projects));
+    kids.push(el('hr'), ...agents.filter((a) => !['workspace', 'dev'].includes(a.id)).sort((a, b) => b.n - a.n).map(line));
     kids.push(...agents.filter((a) => a.id === 'dev').map(line));
   }
-  kids.push(el('span', { className: 'gap' }),
-    row('stash', state.stash.length ? `暂存区\n${size(sum(state.stash, bytes))}` : '暂存区'), row('log', '清理记录'), row('rules', '清理清单'));
+  const holding = L('暂存区', 'Holding area');
+  $('side2').replaceChildren(
+    row('stash', state.stash.length ? `${holding}\n${size(sum(state.stash, bytes))}` : holding),
+    row('log', L('清理记录', 'Cleaning log')), row('rules', L('清理清单', 'What gets cleaned')));
   $('side').replaceChildren(...kids);
 }
 function waiting() {
-  return el('div', { className: 'empty', role: 'status', 'aria-label': '正在扫描' }, el('div', { className: 'wait' }, el('i')));
+  return el('div', { className: 'empty', role: 'status', 'aria-label': L('正在扫描', 'Scanning') }, el('div', { className: 'wait' }, el('i')));
 }
 
 /* ── 概览：一个数字，一个按钮 ── */
@@ -202,129 +215,190 @@ function home() {
   const apps = [...new Set(quit.map((i) => i.status.text))];
   const used = r.disk_total - r.disk_free;
   const list = pickedHere();
+  const total = size(sum(list, free));
   const bar = (n) => { const i = el('i'); i.style.width = `${(n / (r.disk_total || 1)) * 100}%`; return i; };
   const chip = (name, value, tip) => el('span', { className: 'chip', 'data-tip': tip, tabIndex: 0, 'aria-label': `${tip} ${value}` }, glyph(name), value);
   const chips = [];
-  if (look >= 2 ** 20) chips.push(chip('eye', size(look), '要你看过再决定\n旧对话、旧图片等，默认不勾选'));
-  if (quit.length) chips.push(chip('power', size(sum(quit, free)), `退出应用后还能清\n${apps.join('、')}`));
+  if (look >= 2 ** 20) chips.push(chip('eye', size(look), L('要你看过再决定\n旧对话、旧图片等，默认不勾选', 'For you to review\nOld conversations, old images and the like. Not selected by default')));
+  if (quit.length) chips.push(chip('power', size(sum(quit, free)), `${L('退出应用后还能清', 'Cleanable after quitting apps')}\n${apps.join(L('、', ', '))}`));
   const g = state.growth;
-  if (g && Math.abs(g.free_change) > 100 * 2 ** 20) chips.push(chip(g.free_change < 0 ? 'trending-down' : 'trending-up', size(Math.abs(g.free_change)), `可用空间${g.free_change < 0 ? '少' : '多'}了\n和 ${when(g.since)} 比`));
+  if (g && Math.abs(g.free_change) > 100 * 2 ** 20) {
+    const less = g.free_change < 0;
+    chips.push(chip(less ? 'trending-down' : 'trending-up', size(Math.abs(g.free_change)),
+      `${less ? L('可用空间少了', 'Less free space') : L('可用空间多了', 'More free space')}\n${L(`和 ${when(g.since)} 比`, `Compared with ${when(g.since)}`)}`));
+  }
   const { on, allowed } = state.auto;
+  const big = el('p', { className: 'big', 'data-tip': L('现在可以放心清\n会重新生成，或已经没用的内容', 'Safe to clean now\nThings that rebuild themselves or are no longer used'), tabIndex: 0 }, size(safe));
+  if (state.count) {
+    state.count = false;
+    countUp(big, safe);
+  }
+  const daily = L('每天自动清理', 'Daily cleaning');
+  const dailyTip = allowed || on
+    ? `${daily}${L('：', ': ')}${on ? L('已打开', 'on') : L('已关闭', 'off')}\n${L('中午 12:30 运行，只清放心清的内容，先暂存 3 天', 'Runs at 12:30. Cleans Safe items only and holds them for 3 days')}`
+    : `${daily}${L('：还不能打开', ': not available yet')}\n${L('先手动清理一次，确认没有误删', 'Clean once by hand first and check nothing was removed by mistake')}`;
   return el('div', { className: 'home' },
-    r.inuse_unknown ? el('p', { className: 'soft' }, '没查到哪些文件正在用，这次都不能清，请重新扫描') : null,
-    state.demo ? el('p', { className: 'soft' }, '演示数据') : null,
-    el('p', { className: 'big', 'data-tip': '现在可以放心清\n会重新生成，或已经没用的内容', tabIndex: 0 }, size(safe)),
-    el('button', { className: 'round', 'data-tip': `清理 ${size(sum(list, free))}\n先在暂存区放 3 天，到期自动删除`, 'aria-label': `清理 ${size(sum(list, free))}`, disabled: !list.length, onclick: confirmClean }, glyph('brush-cleaning')),
-    el('div', { className: 'meter', tabIndex: 0, 'data-tip': `磁盘可用 ${size(r.disk_free)}\n共 ${size(r.disk_total)}，蓝色是可以放心清的部分` }, bar(Math.max(0, used - safe)), bar(safe)),
+    r.inuse_unknown ? el('p', { className: 'soft' }, L('没查到哪些文件正在用，这次都不能清，请重新扫描', "Couldn't tell which files are in use, so nothing can be cleaned. Scan again.")) : null,
+    state.demo ? el('p', { className: 'soft' }, L('演示数据', 'Demo data')) : null,
+    big,
+    el('button', {
+      className: 'round', disabled: !list.length, onclick: confirmClean, 'aria-label': L(`清理 ${total}`, `Clean ${total}`),
+      'data-tip': `${L(`清理 ${total}`, `Clean ${total}`)}\n${L('先在暂存区放 3 天，到期自动删除', 'Held for 3 days, then deleted')}`,
+    }, glyph('brush-cleaning')),
+    el('div', { className: 'meter', tabIndex: 0, 'data-tip': `${L(`磁盘可用 ${size(r.disk_free)}`, `${size(r.disk_free)} free`)}\n${L(`共 ${size(r.disk_total)}，蓝色是可以放心清的部分`, `of ${size(r.disk_total)}. Blue is what's safe to clean`)}` }, bar(Math.max(0, used - safe)), bar(safe)),
     el('div', { className: 'chips' }, ...chips),
-    el('div', { className: 'tools' }, button('refresh-cw', '重新扫描', scan),
+    el('div', { className: 'tools' }, button('refresh-cw', L('重新扫描', 'Scan again'), scan),
       el('button', {
-        className: 'ib toggle', 'aria-pressed': String(on), 'aria-label': '每天自动清理', 'aria-disabled': String(!allowed && !on),
-        'data-tip': allowed || on ? `每天自动清理：${on ? '已打开' : '已关闭'}\n中午 12:30 运行，只清放心清的内容，先暂存 3 天` : '每天自动清理：还不能打开\n先手动清理一次，确认没有误删',
-        onclick: () => (allowed || on ? send({ cmd: 'auto', on: !on }) : toast('先手动清理一次，确认没有误删，再打开自动清理')),
+        className: 'ib toggle', 'aria-pressed': String(on), 'aria-label': daily, 'aria-disabled': String(!allowed && !on), 'data-tip': dailyTip,
+        onclick: () => (allowed || on ? send({ cmd: 'auto', on: !on }) : toast(L('先手动清理一次，确认没有误删，再打开自动清理', 'Clean once by hand first and check nothing was removed by mistake. Then you can turn this on.'))),
       }, glyph('timer'))));
 }
+/** 扫描完，数字从 0 滚到实际大小。 */
+function countUp(node, to) {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const start = performance.now();
+  const step = (t) => {
+    const k = Math.min(1, (t - start) / 700);
+    node.textContent = size(to * (1 - (1 - k) ** 3));
+    if (k < 1 && node.isConnected) requestAnimationFrame(step);
+  };
+  node.textContent = size(0);
+  requestAnimationFrame(step);
+}
+/** 清理完成时画出来的对勾。 */
+function doneMark() {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('viewBox', '0 0 52 52');
+  svg.setAttribute('class', 'done');
+  svg.setAttribute('aria-hidden', 'true');
+  for (const [tag, attrs] of [['circle', { cx: 26, cy: 26, r: 23 }], ['path', { d: 'M15 27l8 8 14-16' }]]) {
+    const n = document.createElementNS(ns, tag);
+    Object.entries(attrs).forEach(([k, v]) => n.setAttribute(k, v));
+    svg.append(n);
+  }
+  return svg;
+}
 
-/* ── 一个 Agent：上面一排图标是各类内容，下面是工作目录 ── */
+/* ── 一个 Agent：上面一排方块是各类内容，点开看里面；下面是它用过的工作目录 ── */
 function agentPage(id) {
-  const items = itemsOf(id);
-  const rules = state.report.rules.filter((r) => r.agent === id).map((rule) => ({ rule, items: items.filter((i) => i.rule === rule.id) })).filter((g) => g.items.length);
+  const mine = itemsOf(id);
+  const rules = state.report.rules.filter((r) => r.agent === id).map((rule) => ({ rule, items: mine.filter((i) => i.rule === rule.id) })).filter((g) => g.items.length);
   const can = (g) => sum(g.items.filter(cleanable), free);
   rules.sort((a, b) => can(b) - can(a) || sum(b.items, bytes) - sum(a.items, bytes));
   const open = rules.find((g) => g.rule.id === state.tile);
   const spaces = state.report.workspaces.filter((w) => id === 'workspace' || w.agents.includes(id));
+  const all = state.report.items.filter((i) => cleanable(i) && (ruleOf(i).agent === id || spaces.some((w) => w.path === i.workspace)));
   const grew = state.growth?.agents[id] || 0;
   return el('div', {},
     el('div', { className: 'head' }, icon(id), el('h1', {}, agentName(id)), el('span', { className: 'gap' }),
-      grew > 100 * 2 ** 20 ? el('span', { className: 'chip', 'data-tip': `新增\n和 ${when(state.growth.since)} 比` }, glyph('trending-up'), size(grew)) : null,
-      el('span', { className: 'can', 'data-tip': '现在能清\n包括它用过的工作目录' }, size(sum(state.report.items.filter((i) => cleanable(i) && (ruleOf(i).agent === id || spaces.some((w) => w.path === i.workspace))), free))), el('span', { className: 'soft', 'data-tip': '一共占用' }, size(agentSize(id)))),
+      grew > 100 * 2 ** 20 ? el('span', { className: 'chip', 'data-tip': `${L('新增', 'Added')}\n${L(`和 ${when(state.growth.since)} 比`, `Compared with ${when(state.growth.since)}`)}` }, glyph('trending-up'), size(grew)) : null,
+      el('span', { className: 'can', 'data-tip': L('现在能清\n包括它用过的工作目录', 'Cleanable now\nIncluding the projects it worked in') }, size(sum(all, free))),
+      el('span', { className: 'soft', 'data-tip': L('一共占用', 'Total size') }, size(agentSize(id)))),
     el('div', { className: 'tiles' }, ...rules.map((g) => tile(g, can(g)))),
-    open ? itemList(open.rule.id, open.items) : el('div', {}, ...spaceRows(spaces, id)));
+    open ? ruleList(open) : spaceList(spaces, id));
 }
-function tile({ rule, items }, can) {
+/** 方块只负责"打开看"。颜色表示这一类有没有被选上。 */
+function tile({ rule, items: list }, can) {
   const keep = rule.level === 'keep';
-  const total = sum(items, bytes);
+  const total = sum(list, bytes);
+  const good = list.filter(cleanable);
+  const on = good.filter((i) => state.picked.has(i.id)).length;
   const reasons = new Map();
-  items.filter((i) => !cleanable(i) && i.status.kind !== 'keep').forEach((i) => {
-    const t = i.status.kind === 'protected' ? '有要保留的内容' : statusText(i.status);
+  list.filter((i) => !cleanable(i) && i.status.kind !== 'keep').forEach((i) => {
+    const t = i.status.kind === 'protected' ? L('有要保留的内容', 'Has things to keep') : statusText(i.status);
     reasons.set(t, (reasons.get(t) || 0) + i.bytes);
   });
-  const why = [...reasons].filter(([, b]) => b >= 2 ** 20).map(([t, b]) => `${t} ${size(b)}`).join('，');
-  const tip = [`${rule.name}（${LEVEL[rule.level]}）`, describe(rule), keep ? '' : `能清 ${size(can)}，共 ${size(total)}`, why].filter(Boolean).join('\n');
-  const good = items.filter(cleanable);
-  return el('div', { className: `tile${keep || !good.length ? ' off' : ''}${state.tile === rule.id ? ' open' : ''}` },
-    el('button', { 'data-tip': tip, 'aria-label': tip, 'aria-expanded': String(state.tile === rule.id), onclick: () => { state.tile = state.tile === rule.id ? null : rule.id; render(); } },
+  const why = [...reasons].filter(([, b]) => b >= 2 ** 20).map(([t, b]) => `${t} ${size(b)}`).join(L('，', ', '));
+  const picked = !good.length ? '' : on === good.length ? L('已选上，会被清理', 'Selected, will be cleaned') : on ? L(`选了 ${on} 项，共 ${good.length} 项`, `${on} of ${good.length} selected`) : L('没有选，不会清理', 'Not selected, will not be cleaned');
+  const tip = [`${nameOf(rule)}${L('（', ' (')}${LEVEL[rule.level]}${L('）', ')')}`, describe(rule),
+    keep ? '' : L(`能清 ${size(can)}，共 ${size(total)}`, `${size(can)} cleanable of ${size(total)}`), why, picked, L('点一下，看里面有什么', 'Click to see what is inside')].filter(Boolean).join('\n');
+  const mark = keep ? 'lock' : !good.length ? 'clock' : on ? 'check' : null;
+  const cls = ['tile', keep || !good.length ? 'off' : '', on && on === good.length ? 'on' : on ? 'some' : '', state.tile === rule.id ? 'open' : ''].join(' ');
+  return el('div', { className: cls },
+    el('button', { 'data-tip': tip, 'aria-label': tip, 'aria-expanded': String(state.tile === rule.id), onclick: () => { state.tile = state.tile === rule.id ? null : rule.id; state.fresh = rule.id; render(); } },
       glyph(ruleIcon(rule)), el('span', {}, size(good.length ? can : total))),
-    keep || !good.length ? glyph(keep ? 'lock' : 'clock') : check(good, `选中${rule.name}`));
+    mark ? glyph(mark) : null);
 }
-
-function check(items, label) {
-  const on = items.filter((i) => state.picked.has(i.id)).length;
+function check(list, label) {
+  const on = list.filter((i) => state.picked.has(i.id)).length;
   const c = el('input', {
-    type: 'checkbox', checked: on > 0 && on === items.length, 'aria-label': label,
+    type: 'checkbox', checked: on > 0 && on === list.length, 'aria-label': label,
     onchange: (e) => {
-      items.forEach((i) => (e.target.checked ? state.picked.add(i.id) : state.picked.delete(i.id)));
+      list.forEach((i) => (e.target.checked ? state.picked.add(i.id) : state.picked.delete(i.id)));
       render();
     },
   });
-  c.indeterminate = on > 0 && on < items.length;
+  c.indeterminate = on > 0 && on < list.length;
   return c;
 }
-function more(key, n, rest) {
-  return el('button', { className: 'more', 'data-tip': `再显示一些\n还有 ${rest} 项`, 'aria-label': `还有 ${rest} 项`, onclick: () => { state.listed.set(key, n + 200); render(); } }, glyph('chevron-down'));
+/** 列表顶上的一行：全选框，加一句话说明勾选是什么意思。 */
+function hint(list, text) {
+  const good = list.filter(cleanable);
+  if (!good.length) return el('label', { className: 'hint' }, el('span'), text || L('现在没有能清的', 'Nothing can be cleaned right now'));
+  return el('label', { className: 'hint' }, check(good, L('全选', 'Select all')), CHECK_HINT,
+    el('span', { className: 'gap' }), L(`已选 ${size(sum(good.filter((i) => state.picked.has(i.id)), free))}`, `${size(sum(good.filter((i) => state.picked.has(i.id)), free))} selected`));
 }
-function itemList(key, items) {
+function ruleList({ rule, items: list }) {
+  const none = rule.level === 'keep' ? L('只提示，扫尾不会动它', 'Listed only. Saowei never touches it') : null;
+  return el('div', { className: state.fresh === rule.id ? 'fresh' : '' },
+    el('p', { className: 'what' }, el('b', {}, nameOf(rule)), ` ${describe(rule)}`), hint(list, none), itemList(rule.id, list));
+}
+function more(key, n, rest) {
+  const tip = `${L('再显示一些', 'Show more')}\n${L(`还有 ${rest} 项`, `${rest} more`)}`;
+  return el('button', { className: 'more', 'data-tip': tip, 'aria-label': tip, onclick: () => { state.listed.set(key, n + 200); render(); } }, glyph('chevron-down'));
+}
+function itemList(key, list) {
   const n = state.listed.get(key) || 60;
-  const sorted = [...items].sort((a, b) => cleanable(b) - cleanable(a) || b.bytes - a.bytes);
+  const sorted = [...list].sort((a, b) => cleanable(b) - cleanable(a) || b.bytes - a.bytes);
   return el('div', { className: 'items' }, ...sorted.slice(0, n).map(itemRow), sorted.length > n ? more(key, n, sorted.length - n) : null);
 }
-function days(ts) {
-  const h = (state.report.taken_at - ts) / 3600;
-  return h < 24 ? '今天' : `${Math.floor(h / 24)} 天`;
-}
-/** 路径前半段淡，最后一段清楚。太长时省略前面。 */
+/** 路径前半段淡，太长时从前半段省略；最后一段完整显示。 */
 function pathText(shown) {
   const cut = shown.replace(/\/$/, '').lastIndexOf('/') + 1;
-  return el('span', { className: 'path', title: shown }, el('bdi', {}, el('span', { className: 'soft' }, shown.slice(0, cut)), shown.slice(cut)));
+  return el('span', { className: 'path', title: shown }, el('span', { className: 'pre' }, shown.slice(0, cut)), el('span', { className: 'name' }, shown.slice(cut)));
 }
 function itemRow(i) {
   const s = STATUS_ICON[i.status.kind];
-  const found = i.outcomes ? `\n${i.outcomes.sample.join('\n')}${i.outcomes.count > i.outcomes.sample.length ? `\n等 ${i.outcomes.count} 个` : ''}` : '';
-  const shared = cleanable(i) && i.reclaim < i.bytes * 0.9 ? `能腾出 ${size(i.reclaim)}\n占 ${size(i.bytes)}，有一部分和别处共享` : '';
+  const found = i.outcomes ? `\n${i.outcomes.sample.join('\n')}${i.outcomes.count > i.outcomes.sample.length ? `\n${L(`等 ${i.outcomes.count} 个`, `and more, ${i.outcomes.count} in all`)}` : ''}` : '';
+  const shared = cleanable(i) && i.reclaim < i.bytes * 0.9
+    ? L(`能腾出 ${size(i.reclaim)}\n占 ${size(i.bytes)}，有一部分和别处共享`, `Frees ${size(i.reclaim)}\nTakes ${size(i.bytes)}, partly shared with other files`) : '';
   return el('div', { className: 'line' },
-    cleanable(i) ? check([i], `选中 ${i.shown}`) : el('span'),
+    cleanable(i) ? check([i], L(`清理 ${i.shown}`, `Clean ${i.shown}`)) : el('span'),
     pathText(i.shown),
     s ? glyph(s, statusText(i.status) + found) : el('span'),
-    el('span', { className: 'soft r', 'data-tip': '多久没动' }, days(i.newest)),
+    el('span', { className: 'soft r', 'data-tip': L('多久没动', 'Last changed') }, days(i.newest)),
     el('span', shared ? { className: 'r', 'data-tip': shared } : { className: 'r' }, size(cleanable(i) ? i.reclaim : i.bytes)),
-    button('folder-open', '在访达中显示', () => send({ cmd: 'reveal', id: i.id })));
+    button('folder-open', L('在访达中显示', 'Show in Finder'), () => send({ cmd: 'reveal', id: i.id })));
 }
 
 /* ── 工作目录 ── */
-function spaceRows(spaces, page) {
+function spaceList(spaces, page) {
+  if (!spaces.length) return null;
   const inside = new Map(spaces.map((w) => [w.path, []]));
   state.report.items.forEach((i) => inside.get(i.workspace)?.push(i));
-  const rows = spaces.map((w) => ({ w, items: inside.get(w.path) }))
-    .map((x) => ({ ...x, can: sum(x.items.filter(cleanable), free) }))
+  const rows = spaces.map((w) => ({ w, list: inside.get(w.path) }))
+    .map((x) => ({ ...x, can: sum(x.list.filter(cleanable), free) }))
     .sort((a, b) => b.can - a.can || b.w.bytes - a.w.bytes);
   const key = `spaces-${page}`;
   const n = state.listed.get(key) || 40;
-  const out = rows.slice(0, n).map(({ w, items, can }) => {
+  const out = rows.slice(0, n).map(({ w, list, can }) => {
     const id = `space-${w.path}`;
     const open = state.listed.get(id);
-    const good = items.filter(cleanable);
+    const good = list.filter(cleanable);
     return el('div', { className: `space${open ? ' open' : ''}` },
       el('div', { className: 'line' },
-        good.length ? check(good, `选中 ${w.shown} 里能清的内容`) : el('span'),
+        good.length ? check(good, L(`清理 ${w.shown} 里能清的内容`, `Clean what can be cleaned in ${w.shown}`)) : el('span'),
         pathText(w.shown),
-        el('span', { className: 'who' }, w.auto ? glyph('folder-clock', '自动建的工作区\n为某次对话临时建的') : null, ...w.agents.map((a) => icon(a, agentName(a)))),
-        el('span', { className: 'soft r', 'data-tip': '多久没动' }, w.newest ? days(w.newest) : ''),
-        el('span', { className: 'r', 'data-tip': `一共 ${size(w.bytes)}${can ? `\n能清 ${size(can)}` : ''}` }, can >= 2 ** 20 ? el('b', { className: 'can' }, size(can)) : el('span', { className: 'soft' }, size(w.bytes))),
-        items.length ? button(open ? 'chevron-down' : 'chevron-right', open ? '收起' : `展开 ${items.length} 项`, () => { state.listed.set(id, open ? 0 : 60); render(); }) : el('span')),
-      open ? itemList(id, items) : null);
+        el('span', { className: 'who' }, w.auto ? glyph('folder-clock', L('自动建的工作区\n为某次对话临时建的', 'Auto-created workspace\nMade for a single conversation')) : null, ...w.agents.map((a) => icon(a, agentName(a)))),
+        el('span', { className: 'soft r', 'data-tip': L('多久没动', 'Last changed') }, w.newest ? days(w.newest) : ''),
+        el('span', { className: 'r', 'data-tip': `${L(`一共 ${size(w.bytes)}`, `${size(w.bytes)} in all`)}${can ? `\n${L(`能清 ${size(can)}`, `${size(can)} cleanable`)}` : ''}` },
+          can >= 2 ** 20 ? el('b', { className: 'can' }, size(can)) : el('span', { className: 'soft' }, size(w.bytes))),
+        list.length ? button(open ? 'chevron-down' : 'chevron-right', open ? L('收起', 'Collapse') : L(`展开 ${items(list.length)}`, `Show ${items(list.length)}`), () => { state.listed.set(id, open ? 0 : 60); state.fresh = id; render(); }) : el('span')),
+      open ? el('div', { className: state.fresh === id ? 'fresh' : '' }, itemList(id, list)) : null);
   });
   if (rows.length > n) out.push(more(key, n, rows.length - n));
-  return out;
+  return el('div', {}, hint(rows.flatMap((x) => x.list)), ...out);
 }
 
 /* 当前页里选中的内容。概览页是全部，其他页只管自己这一页。 */
@@ -341,8 +415,8 @@ function renderFoot() {
   if (!list.length) return;
   const total = size(sum(list, free));
   $('clean').replaceChildren(glyph('brush-cleaning'), total);
-  $('clean').dataset.tip = `清理选中的 ${list.length} 项\n先放进暂存区，可以放回原处`;
-  $('clean').setAttribute('aria-label', `清理选中的 ${list.length} 项，共 ${total}`);
+  $('clean').dataset.tip = `${L(`清理勾选的 ${items(list.length)}`, `Clean the ${items(list.length)} you checked`)}\n${L('先放进暂存区，可以放回原处', 'They go to the holding area first and can be put back')}`;
+  $('clean').setAttribute('aria-label', L(`清理勾选的 ${items(list.length)}，共 ${total}`, `Clean the ${items(list.length)} you checked, ${total}`));
 }
 
 /* ── 确认和结果 ── */
@@ -357,43 +431,45 @@ function confirmClean() {
   const tree = (i) => i.rule.endsWith('worktree');
   const soon = list.filter((i) => !i.quarantine && !tree(i));
   const parts = [
-    ['暂存 3 天', soon, '期间能放回原处，到期自动删除，那时才腾出空间。'],
-    ['移除工作树', list.filter(tree), '目录删掉，分支保留，能重新检出。'],
-    ['移到暂存区', list.filter((i) => i.quarantine), '一直留着，直到你自己清空。'],
+    [L('暂存 3 天', 'Hold 3 days'), soon, L('期间能放回原处，到期自动删除，那时才腾出空间。', 'They can be put back during that time. They are deleted when it ends, and only then is the space freed.')],
+    [L('移除工作树', 'Remove worktrees'), list.filter(tree), L('目录删掉，分支保留，能重新检出。', 'The folder is removed and the branch is kept, so you can check it out again.')],
+    [L('移到暂存区', 'Hold until emptied'), list.filter((i) => i.quarantine), L('一直留着，直到你自己清空。', 'They stay until you empty the holding area yourself.')],
   ].filter(([, l]) => l.length);
   const found = sum(list, (i) => i.outcomes?.count || 0);
   const keep = el('input', { type: 'checkbox', checked: true });
   const now = el('input', { type: 'checkbox' });
+  const total = size(sum(list, free));
   dialog(
-    el('h2', {}, `清理 ${list.length} 项，共 ${size(sum(list, free))}`),
-    el('dl', {}, ...parts.flatMap(([n, l, d]) => [el('dt', {}, n), el('dd', {}, `${l.length} 项，${size(sum(l, free))}。${d}`)])),
-    found ? el('label', {}, keep, el('span', {}, `先把里面的 ${found} 个成果（报告、视频、文档）复制到“扫尾存档”文件夹`)) : null,
-    soon.length ? el('label', {}, now, el('span', {}, `急着用空间：${size(sum(soon, free))} 不留 3 天，立刻删除，不能恢复`)) : null,
+    el('h2', {}, L(`清理 ${items(list.length)}，共 ${total}`, `Clean ${items(list.length)}, ${total}`)),
+    el('dl', {}, ...parts.flatMap(([n, l, d]) => [el('dt', {}, n), el('dd', {}, L(`${items(l.length)}，${size(sum(l, free))}。${d}`, `${items(l.length)}, ${size(sum(l, free))}. ${d}`))])),
+    found ? el('label', {}, keep, el('span', {}, L(`先把里面的 ${found} 个成果（报告、视频、文档）复制到“扫尾存档”文件夹`, `First copy the ${found} files of your work inside (reports, videos, documents) to the “Saowei Archive” folder`))) : null,
+    soon.length ? el('label', {}, now, el('span', {}, L(`急着用空间：${size(sum(soon, free))} 不留 3 天，立刻删除，不能恢复`, `Need the space now: delete ${size(sum(soon, free))} right away instead of holding it. This can't be undone`))) : null,
     el('div', { className: 'buttons' },
-      el('button', { className: 'plain', onclick: close }, '取消'),
+      el('button', { className: 'plain', onclick: close }, L('取消', 'Cancel')),
       el('button', {
         className: 'main', onclick: () => {
-          dialog(el('h2', {}, '正在清理'), el('p', {}, '动手前会把每一项再检查一遍，请先不要关闭窗口。'));
+          dialog(el('h2', {}, L('正在清理', 'Cleaning')), el('p', {}, L('动手前会把每一项再检查一遍，请先不要关闭窗口。', 'Every item is checked again before it is touched. Keep this window open.')));
           send({ cmd: 'clean', ids: list.map((i) => i.id), rescue: found > 0 && keep.checked, now: now.checked });
         },
-      }, '清理')),
+      }, L('清理', 'Clean'))),
   );
 }
 
 function showResult(s) {
   const missed = s.lines.filter((l) => l.outcome.kind === 'skipped' || l.outcome.kind === 'failed');
   const gained = s.free_after - s.free_before;
+  const slow = s.deleted - gained > 200 * 2 ** 20 ? L('。系统可能要过几分钟才把空间全部放出来，其他程序也可能在同时写入。', '. macOS may take a few minutes to release all of it, and other programs may be writing at the same time.') : '';
   dialog(
-    el('h2', {}, s.deleted + s.stashed + s.quarantined > 0 || missed.length < s.lines.length ? '清理完成' : '这次没有清掉内容'),
+    missed.length < s.lines.length ? doneMark() : null,
+    el('h2', {}, missed.length < s.lines.length ? L('清理完成', 'Cleaning finished') : L('这次没有清掉内容', 'Nothing was cleaned this time')),
     el('dl', {},
-      ...(s.stashed ? [el('dt', {}, '暂存 3 天'), el('dd', {}, `${size(s.stashed)}，到期自动删除`)] : []),
-      ...(s.quarantined ? [el('dt', {}, '移到暂存区'), el('dd', {}, `${size(s.quarantined)}，留到你清空`)] : []),
-      ...(s.deleted ? [el('dt', {}, '已删除'), el('dd', {}, size(s.deleted))] : []),
-      el('dt', {}, '磁盘可用'), el('dd', {}, `${size(s.free_before)} 变为 ${size(s.free_after)}` +
-        (s.deleted - gained > 200 * 2 ** 20 ? '。系统可能要过几分钟才把空间全部放出来，其他程序也可能在同时写入。' : '')),
-      ...(s.rescued ? [el('dt', {}, '存出成果'), el('dd', {}, `${s.rescued} 个 `, button('folder-open', '在访达中显示', () => send({ cmd: 'reveal', id: 'archive' })))] : [])),
-    missed.length ? el('ul', { className: 'log' }, el('li', {}, `有 ${missed.length} 项没清：`), ...missed.slice(0, 100).map((l) => el('li', {}, `${l.shown}：${l.outcome.text}`))) : null,
-    el('div', { className: 'buttons' }, el('button', { className: 'main', onclick: close }, '好')),
+      ...(s.stashed ? [el('dt', {}, L('暂存 3 天', 'Held 3 days')), el('dd', {}, L(`${size(s.stashed)}，到期自动删除`, `${size(s.stashed)}, deleted when the time is up`))] : []),
+      ...(s.quarantined ? [el('dt', {}, L('移到暂存区', 'Held until emptied')), el('dd', {}, L(`${size(s.quarantined)}，留到你清空`, `${size(s.quarantined)}, kept until you empty it`))] : []),
+      ...(s.deleted ? [el('dt', {}, L('已删除', 'Deleted')), el('dd', {}, size(s.deleted))] : []),
+      el('dt', {}, L('磁盘可用', 'Free space')), el('dd', {}, L(`${size(s.free_before)} 变为 ${size(s.free_after)}`, `${size(s.free_before)} to ${size(s.free_after)}`) + slow),
+      ...(s.rescued ? [el('dt', {}, L('存出成果', 'Work saved')), el('dd', { className: 'row' }, L(`${s.rescued} 个`, `${s.rescued} files`), button('folder-open', L('在访达中显示', 'Show in Finder'), () => send({ cmd: 'reveal', id: 'archive' })))] : [])),
+    missed.length ? el('ul', { className: 'log' }, el('li', {}, L(`有 ${items(missed.length)}没清：`, `${items(missed.length)} not cleaned:`)), ...missed.slice(0, 100).map((l) => el('li', {}, `${l.shown}${L('：', ': ')}${l.outcome.text}`))) : null,
+    el('div', { className: 'buttons' }, el('button', { className: 'main', onclick: close }, L('好', 'OK'))),
   );
 }
 
@@ -402,82 +478,86 @@ function showResult(s) {
 function batches(list) {
   const map = new Map();
   list.forEach((e) => {
-    const key = `${e.at}-${e.action || e.rule}-${e.name}-${e.auto || ''}`;
+    const key = `${e.at}-${e.action || ''}-${e.rule}-${e.name}-${e.auto || ''}`;
     if (!map.has(key)) map.set(key, []);
     map.get(key).push(e);
   });
   return [...map].map(([key, all]) => ({ key, all, first: all[0], total: sum(all, bytes) }));
 }
 function left(e) {
-  if (!e.expires) return '留到你清空';
   const h = Math.max(0, (e.expires - state.now) / 3600);
-  return h < 1 ? '即将删除' : h < 24 ? `${Math.ceil(h)} 小时后删除` : `${Math.ceil(h / 24)} 天后删除`;
+  if (h < 1) return L('即将删除', 'Deleted soon');
+  return h < 24 ? L(`${Math.ceil(h)} 小时后删除`, `Deleted in ${Math.ceil(h)}h`) : L(`${Math.ceil(h / 24)} 天后删除`, `Deleted in ${Math.ceil(h / 24)}d`);
 }
 const ids = (list) => list.map((e) => e.id);
 function pathList(key, list, tail) {
   const n = state.listed.get(key) || 0;
   if (!n) return null;
-  return el('div', { className: 'items' }, ...list.slice(0, n).map((e) => el('div', { className: 'line short' },
-    el('span', { 'data-tip': e.biggest.length ? `最大的文件\n${e.biggest.join('\n')}` : '没有文件' }, glyph('folder')),
+  return el('div', { className: `items${state.fresh === key ? ' fresh' : ''}` }, ...list.slice(0, n).map((e) => el('div', { className: 'line short' },
+    el('span', { 'data-tip': e.biggest.length ? `${L('最大的文件', 'Largest files')}\n${e.biggest.join('\n')}` : L('没有文件', 'No files') }, glyph('folder')),
     pathText(e.from), el('span', { className: 'r' }, size(e.bytes)), tail(e))), list.length > n ? more(key, n, list.length - n) : null);
 }
 function group(key, g, middle, actions, tail) {
   const open = state.listed.get(key);
-  const rule = state.report.rules.find((r) => r.name === g.first.name);
+  const rule = state.rules.get(g.first.rule);
   return el('div', { className: `space${open ? ' open' : ''}` },
     el('div', { className: 'line batch' },
-      glyph(rule ? ruleIcon(rule) : 'folder', `${g.first.name}\n${g.all.length} 项`),
+      glyph(rule ? ruleIcon(rule) : 'folder', `${g.first.name}\n${items(g.all.length)}`),
       el('span', { className: 'soft' }, when(g.first.at)), middle, el('span', { className: 'r' }, size(g.total)), ...actions,
-      button(open ? 'chevron-down' : 'chevron-right', open ? '收起' : `展开 ${g.all.length} 项`, () => { state.listed.set(key, open ? 0 : 60); render(); })),
+      button(open ? 'chevron-down' : 'chevron-right', open ? L('收起', 'Collapse') : L(`展开 ${items(g.all.length)}`, `Show ${items(g.all.length)}`), () => { state.listed.set(key, open ? 0 : 60); state.fresh = key; render(); })),
     pathList(key, g.all, tail));
 }
 function nothing(name, tip) {
   return el('div', { className: 'empty' }, glyph(name, tip));
 }
+function confirmPurge(list, title) {
+  dialog(el('h2', {}, title), el('p', {}, L('删除后不能恢复，立刻腾出空间。', "This can't be undone. The space is freed right away.")),
+    el('div', { className: 'buttons' }, el('button', { className: 'plain', onclick: close }, L('取消', 'Cancel')),
+      el('button', { className: 'main', onclick: () => { close(); send({ cmd: 'purge', ids: ids(list) }); } }, L('彻底删除', 'Delete for good'))));
+}
 function stashPage() {
   const list = state.stash;
-  if (!list.length) return nothing('archive', '暂存区是空的\n清理的内容会先放到这里，后悔了可以放回原处');
+  if (!list.length) return nothing('archive', L('暂存区是空的\n清理的内容会先放到这里，后悔了可以放回原处', 'The holding area is empty\nCleaned items come here first, so you can put them back'));
   const soon = list.filter((e) => e.expires);
+  const all = `${items(list.length)}${L('，', ', ')}${size(sum(list, bytes))}`;
+  const some = `${items(soon.length)}${L('，', ', ')}${size(sum(soon, bytes))}`;
+  const back = L('放回原处', 'Put back');
+  const gone = L('彻底删除', 'Delete for good');
   return el('div', {},
-    el('div', { className: 'head' }, glyph('archive'), el('h1', {}, '暂存区'), el('span', { className: 'gap' }), el('span', { 'data-tip': '还占着磁盘' }, size(sum(list, bytes))),
-      soon.length ? button('timer', `不等到期，立刻删除\n放心清的 ${soon.length} 项，${size(sum(soon, bytes))}`, () => confirmPurge(soon, `立刻删除“放心清”的 ${soon.length} 项，共 ${size(sum(soon, bytes))}`), 'danger') : null,
-      button('trash-2', `全部清空\n${list.length} 项，${size(sum(list, bytes))}`, () => confirmPurge(list, `彻底删除暂存区的全部 ${list.length} 项，共 ${size(sum(list, bytes))}`), 'danger')),
+    el('div', { className: 'head' }, glyph('archive'), el('h1', {}, L('暂存区', 'Holding area')), el('span', { className: 'gap' }), el('span', { 'data-tip': L('还占着磁盘', 'Still taking up disk space') }, size(sum(list, bytes))),
+      soon.length ? button('timer', `${L('不等到期，立刻删除', 'Delete now instead of waiting')}\n${L(`放心清的 ${some}`, `Safe items: ${some}`)}`, () => confirmPurge(soon, L(`立刻删除“放心清”的 ${some}`, `Delete the Safe items now: ${some}`)), 'danger') : null,
+      button('trash-2', `${L('全部清空', 'Empty everything')}\n${all}`, () => confirmPurge(list, L(`彻底删除暂存区的全部 ${all}`, `Delete everything in the holding area: ${all}`)), 'danger')),
     ...batches(list).map((g) => group(`stash-${g.key}`, g,
-      g.first.expires ? el('span', { className: 'soft' }, left(g.first)) : glyph('eye', '一直留着\n不会自动删除，直到你自己清空'),
-      [button('undo-2', '放回原处', () => send({ cmd: 'restore', ids: ids(g.all) })),
-        button('trash-2', '彻底删除', () => confirmPurge(g.all, `彻底删除“${g.first.name}”${g.all.length} 项，共 ${size(g.total)}`), 'danger')],
-      (e) => button('undo-2', '放回原处', () => send({ cmd: 'restore', ids: [e.id] })))));
+      g.first.expires ? el('span', { className: 'soft' }, left(g.first)) : glyph('eye', L('一直留着\n不会自动删除，直到你自己清空', 'Kept\nNever deleted automatically, only when you empty it')),
+      [button('undo-2', back, () => send({ cmd: 'restore', ids: ids(g.all) })),
+        button('trash-2', gone, () => confirmPurge(g.all, L(`彻底删除“${g.first.name}”${items(g.all.length)}，共 ${size(g.total)}`, `Delete “${g.first.name}” for good: ${items(g.all.length)}, ${size(g.total)}`)), 'danger')],
+      (e) => button('undo-2', back, () => send({ cmd: 'restore', ids: [e.id] })))));
 }
-const ACTION_ICON = { 移到暂存区: 'archive', 放回原处: 'undo-2', 彻底删除: 'trash-2', 到期删除: 'timer', 移除工作树: 'git-branch' };
+const ACTION_ICON = { stashed: 'archive', restored: 'undo-2', deleted: 'trash-2', expired: 'timer', worktree_removed: 'git-branch' };
 function logPage() {
-  if (!state.log.length) return nothing('history', '还没有清理过\n以后每次清理、放回、删除，都会记在这里');
+  if (!state.log.length) return nothing('history', L('还没有清理过\n以后每次清理、放回、删除，都会记在这里', 'Nothing cleaned yet\nEvery clean, put-back and delete will be recorded here'));
   return el('div', {},
-    el('div', { className: 'head' }, glyph('history'), el('h1', {}, '清理记录')),
+    el('div', { className: 'head' }, glyph('history'), el('h1', {}, L('清理记录', 'Cleaning log'))),
     ...batches(state.log).map((g) => group(`log-${g.key}`, g,
-      glyph(ACTION_ICON[g.first.action] || 'check', `${g.first.action}\n${g.first.auto ? '自动' : '手动'}`), [],
-      (e) => el('span', { className: 'soft r' }, `${e.files} 个文件`))));
-}
-function confirmPurge(list, title) {
-  dialog(el('h2', {}, title), el('p', {}, '删除后不能恢复，立刻腾出空间。'),
-    el('div', { className: 'buttons' }, el('button', { className: 'plain', onclick: close }, '取消'),
-      el('button', { className: 'main', onclick: () => { close(); send({ cmd: 'purge', ids: list.map((e) => e.id) }); } }, '彻底删除')));
+      glyph(ACTION_ICON[g.first.action] || 'check', `${g.first.label}\n${g.first.auto ? L('自动', 'Automatic') : L('手动', 'By hand')}`), [],
+      (e) => el('span', { className: 'soft r' }, L(`${e.files} 个文件`, `${e.files} files`)))));
 }
 
-/* ── 清理清单 ── */
+/* ── 清理清单：这一页是给人读的说明，保留文字 ── */
 function rulesPage() {
   const { agents, rules } = state.report;
   const where = (r) => {
-    if (r.kind === 'worktree') return '各项目登记过的全部 Git 工作树';
-    if (r.kind === 'untracked') return '各项目里 50M 以上、没进 Git 的目录';
-    if (r.kind === 'workspace') return `各项目里的 ${r.paths.join('、')}`;
-    return `${r.base.replace('{home}', '~').replace('{tmp}', '/private/tmp').replace('-{uid}', '-用户编号')} 下的 ${r.paths.join('、')}`;
+    if (r.kind === 'worktree') return L('各项目登记过的全部 Git 工作树', 'Every Git worktree registered in your projects');
+    if (r.kind === 'untracked') return L('各项目里 50M 以上、没进 Git 的目录', 'Folders over 50M that are not in Git, in your projects');
+    const paths = r.paths.join(L('、', ', '));
+    if (r.kind === 'workspace') return L(`各项目里的 ${paths}`, `In each project: ${paths}`);
+    const base = r.base.replace('{home}', '~').replace('{tmp}', '/private/tmp').replace('-{uid}', L('-用户编号', '-<user id>'));
+    return L(`${base} 下的 ${paths}`, `In ${base}: ${paths}`);
   };
-  return el('div', {}, el('h1', {}, '清理清单'), el('p', { className: 'lead' }, '扫尾只处理下面列出的内容，没列出来的不会动。'),
-    ...agents.map((a) => el('section', {}, el('h2', {}, a.name), ...rules.filter((r) => r.agent === a.id).map((r) => {
-      const d = el('div', { className: 'rule' }, el('div', { className: 'wide' }, el('h3', {}, r.name, el('span', {}, LEVEL[r.level])), el('p', {}, describe(r)), el('p', {}, `位置：${where(r)}`)));
-      
-      return d;
-    }))));
+  return el('div', {}, el('div', { className: 'head' }, glyph('book-open'), el('h1', {}, L('清理清单', 'What gets cleaned'))),
+    el('p', { className: 'lead' }, L('扫尾只处理下面列出的内容，没列出来的不会动。', 'Saowei only handles what is listed here. Anything else is left alone.')),
+    ...agents.map((a) => el('section', {}, el('h2', {}, nameOf(a)), ...rules.filter((r) => r.agent === a.id).map((r) =>
+      el('div', { className: 'rule' }, el('h3', {}, nameOf(r), el('span', {}, LEVEL[r.level])), el('p', {}, describe(r)), el('p', {}, `${L('位置：', 'Where: ')}${where(r)}`))))));
 }
 
 /* ── 启动 ── */

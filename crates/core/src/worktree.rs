@@ -21,11 +21,11 @@ pub fn git(dir: &Path, args: &[&str]) -> Result<String, String> {
         .env("GIT_OPTIONAL_LOCKS", "0")
         .env("GIT_TERMINAL_PROMPT", "0")
         .output()
-        .map_err(|e| format!("git 没运行起来：{e}"))?;
+        .map_err(|e| crate::tr!("git 没运行起来：{e}", "Couldn't run git: {e}"))?;
     if out.status.success() {
         Ok(String::from_utf8_lossy(&out.stdout).into_owned())
     } else {
-        Err(String::from_utf8_lossy(&out.stderr).lines().next().unwrap_or("git 报错").to_owned())
+        Err(String::from_utf8_lossy(&out.stderr).lines().next().unwrap_or(crate::i18n::pick("git 报错", "git reported an error")).to_owned())
     }
 }
 
@@ -85,18 +85,18 @@ pub fn blocker(wt: &Path) -> Option<String> {
     let gitdir = PathBuf::from(link.trim().strip_prefix("gitdir: ").unwrap_or_default());
     let gitdir = if gitdir.is_absolute() { gitdir } else { wt.join(gitdir) };
     if !gitdir.is_dir() {
-        return Some("原来的仓库挪了位置，Git 认不出它".into());
+        return Some(crate::tr!("原来的仓库挪了位置，Git 认不出它", "Its repository has moved, so Git no longer knows it").into());
     }
     if gitdir.join("locked").exists() {
-        return Some("被锁定，可能有会话在用".into());
+        return Some(crate::tr!("被锁定，可能有会话在用", "Locked. A session may be using it").into());
     }
     let status = match git(wt, &["status", "--porcelain", "--ignored"]) {
         Ok(s) => s,
-        Err(e) => return Some(format!("Git 读不出状态：{e}")),
+        Err(e) => return Some(crate::tr!("Git 读不出状态：{e}", "Git can't read its status: {e}")),
     };
     let changed = status.lines().filter(|l| !l.starts_with("!!")).count();
     if changed > 0 {
-        return Some(format!("有 {changed} 处改动没提交"));
+        return Some(crate::tr!("有 {changed} 处改动没提交", "{changed} uncommitted changes"));
     }
     let only_here: Vec<&str> = status
         .lines()
@@ -105,11 +105,11 @@ pub fn blocker(wt: &Path) -> Option<String> {
         .filter(|p| !p.split('/').any(|s| REBUILDABLE.contains(&s)))
         .collect();
     if let Some(first) = only_here.first() {
-        return Some(format!("有 {} 个没进 Git 的文件，如 {first}", only_here.len()));
+        return Some(crate::tr!("有 {} 个没进 Git 的文件，如 {first}", "{} files not in Git, such as {first}", only_here.len()));
     }
     match git(wt, &["branch", "--all", "--contains", "HEAD", "--format=%(refname)"]) {
         Ok(b) if b.lines().any(|l| l.starts_with("refs/")) => None,
-        _ => Some("有提交不在任何分支上".into()),
+        _ => Some(crate::tr!("有提交不在任何分支上", "Has commits that are on no branch").into()),
     }
 }
 

@@ -5,6 +5,7 @@ pub mod clean;
 pub mod env;
 pub mod fsx;
 pub mod history;
+pub mod i18n;
 pub mod inuse;
 pub mod log;
 pub mod quarantine;

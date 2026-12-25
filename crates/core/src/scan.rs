@@ -40,13 +40,13 @@ impl Status {
 
     pub fn label(&self) -> String {
         match self {
-            Status::Ready => "可以清".into(),
-            Status::HasOutcome => "里面有成果".into(),
-            Status::Recent => "最近还在用".into(),
-            Status::InUse => "有程序在用".into(),
-            Status::NeedsQuit(app) => format!("退出 {app} 后可清"),
+            Status::Ready => crate::tr!("可以清", "Can be cleaned").into(),
+            Status::HasOutcome => crate::tr!("里面有成果", "Holds your work").into(),
+            Status::Recent => crate::tr!("最近还在用", "Used recently").into(),
+            Status::InUse => crate::tr!("有程序在用", "In use by a program").into(),
+            Status::NeedsQuit(app) => crate::tr!("退出 {app} 后可清", "Quit {app} first"),
             Status::Protected(why) => why.clone(),
-            Status::Keep => "只提示".into(),
+            Status::Keep => crate::tr!("只提示", "Listed only").into(),
         }
     }
 }
@@ -235,7 +235,7 @@ fn status_of(env: &Env, rule: &Rule, f: &Found, inuse: &InUse) -> Status {
         return Status::InUse;
     }
     if f.usage.unreadable > 0 {
-        return Status::Protected("有内容没有权限读取".into());
+        return Status::Protected(crate::tr!("有内容没有权限读取", "Some of it can't be read").into());
     }
     if is_recent(env, rule, f.usage.newest) {
         return Status::Recent;

@@ -2,6 +2,7 @@
 //! 界面只能传条目编号，不能传路径；路径只从最近一次扫描结果里取。
 
 use muda::{Menu, PredefinedMenuItem, Submenu};
+use saowei_core::i18n::pick;
 use saowei_core::clean::{self, Options, Outcome};
 use saowei_core::rules::RuleSet;
 use saowei_core::scan::{self, Report};
@@ -38,6 +39,7 @@ fn page() -> String {
 }
 
 fn main() {
+    saowei_core::i18n::init();
     if is_demo() && std::env::args().any(|a| a == "--stdio") {
         return stdio();
     }
@@ -62,7 +64,7 @@ fn main() {
     menu.init_for_nsapp();
 
     let window = WindowBuilder::new()
-        .with_title("扫尾")
+        .with_title(pick("扫尾", "Saowei"))
         .with_title_hidden(true)
         .with_titlebar_transparent(true)
         .with_fullsize_content_view(true)
@@ -77,7 +79,11 @@ fn main() {
     let webview = WebViewBuilder::new()
         .with_html(page())
         .with_transparent(vibrant)
-        .with_initialization_script(if vibrant { "document.documentElement.classList.add('vibrant')" } else { "" })
+        .with_initialization_script(&format!(
+            "window.LANG = '{}'; {}",
+            pick("zh", "en"),
+            if vibrant { "document.documentElement.classList.add('vibrant');" } else { "" }
+        ))
         .with_ipc_handler(move |msg| {
             match serde_json::from_str::<Request>(msg.body()) {
                 // 拖动窗口要马上响应，不排队。
@@ -121,24 +127,24 @@ fn stdio() {
 
 fn build_menu() -> Menu {
     let menu = Menu::new();
-    let app = Submenu::new("扫尾", true);
+    let app = Submenu::new(pick("扫尾", "Saowei"), true);
     let _ = app.append_items(&[
-        &PredefinedMenuItem::about(Some("关于扫尾"), None),
+        &PredefinedMenuItem::about(Some(pick("关于扫尾", "About Saowei")), None),
         &PredefinedMenuItem::separator(),
-        &PredefinedMenuItem::hide(Some("隐藏扫尾")),
-        &PredefinedMenuItem::hide_others(Some("隐藏其他")),
+        &PredefinedMenuItem::hide(Some(pick("隐藏扫尾", "Hide Saowei"))),
+        &PredefinedMenuItem::hide_others(Some(pick("隐藏其他", "Hide Others"))),
         &PredefinedMenuItem::separator(),
-        &PredefinedMenuItem::quit(Some("退出扫尾")),
+        &PredefinedMenuItem::quit(Some(pick("退出扫尾", "Quit Saowei"))),
     ]);
-    let edit = Submenu::new("编辑", true);
+    let edit = Submenu::new(pick("编辑", "Edit"), true);
     let _ = edit.append_items(&[
-        &PredefinedMenuItem::copy(Some("复制")),
-        &PredefinedMenuItem::select_all(Some("全选")),
+        &PredefinedMenuItem::copy(Some(pick("复制", "Copy"))),
+        &PredefinedMenuItem::select_all(Some(pick("全选", "Select All"))),
     ]);
-    let window = Submenu::new("窗口", true);
+    let window = Submenu::new(pick("窗口", "Window"), true);
     let _ = window.append_items(&[
-        &PredefinedMenuItem::minimize(Some("最小化")),
-        &PredefinedMenuItem::close_window(Some("关闭窗口")),
+        &PredefinedMenuItem::minimize(Some(pick("最小化", "Minimize"))),
+        &PredefinedMenuItem::close_window(Some(pick("关闭窗口", "Close Window"))),
     ]);
     let _ = menu.append_items(&[&app, &edit, &window]);
     menu
@@ -168,14 +174,14 @@ impl Worker {
                 let _ = history::append(&env, &now);
                 let out = vec![
                     json!({"type": "report", "data": report, "growth": growth, "icons": icons(&self.set), "demo": is_demo()}),
-                    stash(&env),
+                    stash(&env, &self.set),
                 ];
                 self.report = Some(report);
                 out
             }
             Request::Clean { ids, rescue, now } => {
                 let Some(report) = &mut self.report else {
-                    return vec![error("请先扫描".into())];
+                    return vec![error(saowei_core::tr!("请先扫描", "Scan first").into())];
                 };
                 let _lock = match auto::lock(&env) {
                     Ok(l) => l,
@@ -192,24 +198,24 @@ impl Worker {
                 self.archive.clone_from(&sum.archive);
                 vec![
                     json!({"type": "report", "data": report, "demo": is_demo()}),
-                    stash(&env),
+                    stash(&env, &self.set),
                     json!({"type": "cleaned", "data": sum}),
                 ]
             }
-            Request::Stash => vec![stash(&env)],
+            Request::Stash => vec![stash(&env, &self.set)],
             Request::Drag => vec![],
             Request::Auto { on } => {
                 let done = match program() {
                     Some(p) if on => auto::enable(&env, &p),
-                    None if on => Err("找不到命令行程序，请用打包好的扫尾打开".into()),
+                    None if on => Err(saowei_core::tr!("找不到命令行程序，请用打包好的扫尾打开", "Can't find the command-line tool. Open the packaged Saowei app instead.").into()),
                     _ => auto::disable(&env),
                 };
                 let last = match done {
-                    Ok(()) if on => notice("已打开，每天 12:30 自动清理".into()),
-                    Ok(()) => notice("已关闭自动清理".into()),
+                    Ok(()) if on => notice(saowei_core::tr!("已打开，每天 12:30 自动清理", "On. Cleans every day at 12:30").into()),
+                    Ok(()) => notice(saowei_core::tr!("已关闭自动清理", "Daily cleaning is off").into()),
                     Err(e) => error(e),
                 };
-                vec![stash(&env), last]
+                vec![stash(&env, &self.set), last]
             }
             Request::Restore { ids } => {
                 let _lock = match auto::lock(&env) {
@@ -218,10 +224,10 @@ impl Worker {
                 };
                 let mut errors: Vec<String> = ids.iter().filter_map(|id| quarantine::restore(&env, id).err()).collect();
                 let last = match errors.pop() {
-                    None => notice(format!("已放回 {} 项", ids.len())),
-                    Some(e) => error(format!("{} 项没放回：{e}", errors.len() + 1)),
+                    None => notice(saowei_core::tr!("已放回 {} 项", "Put back {} items", ids.len())),
+                    Some(e) => error(saowei_core::tr!("{} 项没放回：{e}", "{} items not put back: {e}", errors.len() + 1)),
                 };
-                vec![stash(&env), last]
+                vec![stash(&env, &self.set), last]
             }
             Request::Purge { ids } => {
                 let _lock = match auto::lock(&env) {
@@ -236,10 +242,10 @@ impl Worker {
                 }
                 let free = saowei_core::env::disk_space(&env.home).map_or(0, |d| d.0);
                 let last = match errors.first() {
-                    Some(e) => error(format!("{} 项没删掉：{e}", errors.len())),
-                    None => notice(format!("已彻底删除 {} 项", ids.len())),
+                    Some(e) => error(saowei_core::tr!("{} 项没删掉：{e}", "{} items not deleted: {e}", errors.len())),
+                    None => notice(saowei_core::tr!("已彻底删除 {} 项", "Deleted {} items for good", ids.len())),
                 };
-                vec![stash(&env), json!({"type": "disk", "free": free}), last]
+                vec![stash(&env, &self.set), json!({"type": "disk", "free": free}), last]
             }
             Request::Reveal { id } => {
                 let path = if id == "archive" {
@@ -308,12 +314,14 @@ fn is_demo() -> bool {
     std::env::var_os("SAOWEI_ROOT").is_some()
 }
 
-fn stash(env: &Env) -> Value {
+fn stash(env: &Env, set: &RuleSet) -> Value {
+    // 名称按规则编号查当前语言的；规则已经不在时，用当时记下的名称。
+    let title = |rule: &str, saved: &str| set.rule(rule).map_or(saved, |r| r.title()).to_owned();
     let list: Vec<Value> = quarantine::list(env)
         .into_iter()
         .map(|e| {
             let from = e.from.first().map(|p| env.display(p));
-            json!({"id": e.id, "name": e.name, "rule": e.rule, "at": e.at, "expires": e.expires, "biggest": e.biggest, "bytes": e.bytes, "from": from})
+            json!({"id": e.id, "name": title(&e.rule, &e.name), "rule": e.rule, "at": e.at, "expires": e.expires, "biggest": e.biggest, "bytes": e.bytes, "from": from})
         })
         .collect();
     let log: Vec<Value> = log::load(env)
@@ -321,7 +329,7 @@ fn stash(env: &Env) -> Value {
         .take(3000)
         .map(|r| {
             let from = r.from.first().map(|p| env.display(p));
-            json!({"at": r.at, "action": r.action.label(), "auto": r.auto, "name": r.name, "from": from,
+            json!({"at": r.at, "action": r.action, "label": r.action.label(), "auto": r.auto, "name": title(&r.rule, &r.name), "rule": r.rule, "from": from,
                    "bytes": r.bytes, "files": r.files, "biggest": r.biggest})
         })
         .collect();

@@ -67,20 +67,20 @@ pub fn find(root: &Path) -> Outcomes {
 pub fn save(root: &Path, files: &[PathBuf], dest: &Path) -> Result<usize, String> {
     let base = if root.is_file() { root.parent().unwrap_or(root) } else { root };
     for src in files {
-        let rel = src.strip_prefix(base).map_err(|_| "成果不在目录里".to_owned())?;
+        let rel = src.strip_prefix(base).map_err(|_| crate::tr!("成果不在目录里", "The file isn't inside the folder").to_owned())?;
         let to = dest.join(rel);
         let step = || -> std::io::Result<bool> {
             fs::create_dir_all(to.parent().unwrap_or(dest))?;
             if fs::symlink_metadata(&to).is_ok() {
-                return Err(std::io::Error::other("存档里已有同名文件"));
+                return Err(std::io::Error::other(crate::tr!("存档里已有同名文件", "The archive already has a file with this name")));
             }
             fs::copy(src, &to)?;
             same(src, &to)
         };
         match step() {
             Ok(true) => {}
-            Ok(false) => return Err(format!("{} 复制后内容不一致", rel.display())),
-            Err(e) => return Err(format!("{} 没存成：{e}", rel.display())),
+            Ok(false) => return Err(crate::tr!("{} 复制后内容不一致", "{} doesn't match after copying", rel.display())),
+            Err(e) => return Err(crate::tr!("{} 没存成：{e}", "Couldn't save {}: {e}", rel.display())),
         }
     }
     Ok(files.len())

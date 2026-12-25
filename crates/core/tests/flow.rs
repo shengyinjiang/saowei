@@ -178,6 +178,20 @@ fn auto_needs_a_manual_clean_first() {
 }
 
 #[test]
+fn every_rule_has_english() {
+    let set = RuleSet::builtin();
+    let has_chinese = |s: &str| s.chars().any(|c| ('\u{4e00}'..='\u{9fff}').contains(&c));
+    for a in &set.agents {
+        assert!(!a.name_en.is_empty() && !has_chinese(&a.name_en), "{}", a.id);
+    }
+    for r in &set.rules {
+        for text in [&r.name_en, &r.why_en, &r.effect_en] {
+            assert!(!text.is_empty() && !has_chinese(text), "{} 缺英文", r.id);
+        }
+    }
+}
+
+#[test]
 fn restore_never_overwrites() {
     let lab = Lab::new(10);
     let dir = lab.session("444444444444", "成片.mp4");

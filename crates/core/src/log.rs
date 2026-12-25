@@ -2,6 +2,7 @@
 
 use crate::env::Env;
 use crate::fsx;
+use crate::i18n::pick;
 use serde::{Deserialize, Serialize};
 use std::fs::{self, File, OpenOptions};
 use std::io::Write;
@@ -25,11 +26,11 @@ pub enum Action {
 impl Action {
     pub fn label(self) -> &'static str {
         match self {
-            Action::Stashed => "移到暂存区",
-            Action::Restored => "放回原处",
-            Action::Deleted => "彻底删除",
-            Action::Expired => "到期删除",
-            Action::WorktreeRemoved => "移除工作树",
+            Action::Stashed => pick("移到暂存区", "Moved to holding"),
+            Action::Restored => pick("放回原处", "Put back"),
+            Action::Deleted => pick("彻底删除", "Deleted for good"),
+            Action::Expired => pick("到期删除", "Expired and deleted"),
+            Action::WorktreeRemoved => pick("移除工作树", "Worktree removed"),
         }
     }
 }
@@ -40,6 +41,9 @@ pub struct Record {
     pub action: Action,
     /// 是自动清理做的，还是你手动点的。
     pub auto: bool,
+    /// 规则编号。显示时用它查当前语言的名称。
+    #[serde(default)]
+    pub rule: String,
     pub name: String,
     pub from: Vec<PathBuf>,
     pub bytes: u64,
@@ -51,7 +55,7 @@ pub struct Record {
 fn open(env: &Env) -> Result<File, String> {
     fs::create_dir_all(&env.data_dir)
         .and_then(|()| OpenOptions::new().create(true).append(true).open(env.data_dir.join("清理记录.jsonl")))
-        .map_err(|e| format!("写不了清理记录，所以没有动它：{e}"))
+        .map_err(|e| crate::tr!("写不了清理记录，所以没有动它：{e}", "Can't write the cleaning log, so nothing was touched: {e}"))
 }
 
 /// 动手前先确认记录写得进去。记不下来就不删。
@@ -61,7 +65,7 @@ pub fn ready(env: &Env) -> Result<File, String> {
 
 pub fn write(mut to: &File, record: &Record) -> Result<(), String> {
     let line = serde_json::to_string(record).map_err(|e| e.to_string())? + "\n";
-    to.write_all(line.as_bytes()).map_err(|e| format!("清理记录没写成：{e}"))
+    to.write_all(line.as_bytes()).map_err(|e| crate::tr!("清理记录没写成：{e}", "Couldn't write the cleaning log: {e}"))
 }
 
 /// 从新到旧。

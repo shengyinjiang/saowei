@@ -8,6 +8,7 @@
 # quit：这些应用开着时不清。
 # keep_link：这个符号链接指向的版本正在用，不清；比它新的也不清。
 # keep_newest：没有链接可查时，按版本号保留最新的几个。
+# name_en、why_en、effect_en：英文。每条规则中英文都要写。
 # rescue：清理前找一遍报告、视频、文档这类成果。
 # auto_workspace：Agent 为每次对话自动建的工作区。
 # kind：不写就是按 base 和 paths 找；worktree、workspace、untracked 在工作目录里找。
@@ -15,186 +16,229 @@
 
 [[agent]]
 id = "claude"
-name = "Claude Code"
-app = "Claude.app"
-[[agent]]
-id = "claude-desktop"
-name = "Claude 桌面端"
+name = "Claude"
+name_en = "Claude"
 app = "Claude.app"
 [[agent]]
 id = "codex"
 name = "Codex"
+name_en = "Codex"
 app = "ChatGPT.app"
 [[agent]]
 id = "antigravity"
 name = "Antigravity（agy）"
+name_en = "Antigravity (agy)"
 app = "Antigravity.app"
 [[agent]]
 id = "workbuddy"
 name = "WorkBuddy"
+name_en = "WorkBuddy"
 app = "WorkBuddy.app"
 [[agent]]
 id = "doubao"
 name = "豆包"
+name_en = "Doubao"
 app = "Doubao.app"
 [[agent]]
 id = "cursor"
 name = "Cursor"
+name_en = "Cursor"
 app = "Cursor.app"
 [[agent]]
 id = "lingma"
 name = "通义灵码"
+name_en = "Lingma"
 [[agent]]
 id = "ego"
 name = "ego lite"
+name_en = "ego lite"
 app = "ego lite.app"
 [[agent]]
 id = "workspace"
 name = "工作目录"
+name_en = "Projects"
 [[agent]]
 id = "dev"
 name = "共用的开发缓存"
+name_en = "Shared developer caches"
 
-# ───────── Claude Code ─────────
+# ───────── Claude（命令行和桌面端）─────────
 [[rule]]
 id = "claude-tmp-session"
 agent = "claude"
 name = "会话临时目录"
+name_en = "Session scratch folders"
 base = "{tmp}/claude-{uid}/s"
 paths = ["*"]
 level = "safe"
 idle_hours = 48
 rescue = true
 why = "每个会话一个草稿目录，会话结束后不会自己清，要等重启电脑。"
+why_en = "Each session gets a scratch folder. It isn't cleared when the session ends, only when the Mac restarts."
 effect = "没有影响。里面有报告、视频这类成果的，会改成要你看。"
+effect_en = "No effect. Folders that hold reports, videos or other work move to Review."
 
 [[rule]]
 id = "claude-tmp-project"
 agent = "claude"
 name = "按项目存放的临时目录"
+name_en = "Per-project temporary folders"
 base = "{tmp}/claude-{uid}"
 paths = ["-*/*"]
 level = "safe"
 idle_hours = 48
 rescue = true
 why = "旧版会话的草稿、后台命令的输出。"
+why_en = "Scratch files from older sessions and output from background commands."
 effect = "没有影响。"
+effect_en = "No effect."
 
 [[rule]]
 id = "claude-tmp-misc"
 agent = "claude"
 name = "零散的状态文件"
+name_en = "Leftover state files"
 base = "{tmp}/claude-{uid}"
 paths = ["cache-break-state-*.json", "bash-edit-diff/*"]
 level = "safe"
 idle_hours = 48
 why = "缓存状态和命令改动对比，会话结束后不再使用。"
+why_en = "Cache state and command diffs that aren't used after a session ends."
 effect = "没有影响。"
+effect_en = "No effect."
 
 [[rule]]
 id = "claude-old-version"
 agent = "claude"
 name = "旧版本程序"
+name_en = "Old versions of the program"
 base = "{home}/.local/share/claude/versions"
 paths = ["*"]
 level = "safe"
 idle_hours = 72
 keep_link = "{home}/.local/bin/claude"
 why = "每次自动更新都会留下上一版，每个约 200 到 400M。"
+why_en = "Every auto-update leaves the previous version behind, about 200 to 400M each."
 effect = "不能直接退回旧版，需要时重新下载。正在用的版本不会动。"
+effect_en = "You can't roll back directly. Download again if needed. The version in use is kept."
 
 [[rule]]
 id = "claude-mcp-log"
 agent = "claude"
 name = "MCP 日志"
+name_en = "MCP logs"
 base = "{home}/Library/Caches/claude-cli-nodejs"
 paths = ["*/*"]
 level = "safe"
 idle_hours = 168
 why = "每个项目、每个 MCP 服务各记一份运行日志。"
+why_en = "One log per project and per MCP server."
 effect = "查不到一周以前的 MCP 报错。"
+effect_en = "MCP errors older than a week can't be looked up."
 
 [[rule]]
 id = "claude-transcript"
 agent = "claude"
 name = "旧会话记录"
+name_en = "Old conversations"
 base = "{home}/.claude/projects"
 paths = ["*/*.jsonl"]
 level = "confirm"
 idle_hours = 720
 companion = true
 why = "每次对话的完整记录，只增不减，常常是最大的一项。"
+why_en = "The full record of every conversation. It only grows and is often the largest item."
 effect = "这些对话不能再打开或继续。每个项目的 memory 目录不会动。"
+effect_en = "These conversations can't be reopened or continued. Each project's memory folder is kept."
 
 [[rule]]
 id = "claude-file-history"
 agent = "claude"
 name = "文件改动备份"
+name_en = "File change backups"
 base = "{home}/.claude/file-history"
 paths = ["*"]
 level = "confirm"
 idle_hours = 720
 why = "用来把文件退回到对话中的某一步。"
+why_en = "Used to rewind files to an earlier point in a conversation."
 effect = "一个月前的对话不能再回退文件。"
+effect_en = "Files can't be rewound in conversations older than a month."
 
-# ───────── Claude 桌面端 ─────────
+# 以下是桌面端的
 [[rule]]
 id = "claude-desktop-cache"
-agent = "claude-desktop"
+agent = "claude"
 name = "网页和图形缓存"
+name_en = "Web and graphics caches"
 base = "{home}/Library/Application Support/Claude"
 paths = ["Cache.noindex", "Cache", "Code Cache", "GPUCache", "GraphiteDawnCache", "DawnWebGPUCache", "DawnGraphiteCache"]
 level = "safe"
 quit = ["Claude.app"]
 why = "界面图片、脚本和显卡缓存。"
+why_en = "Interface images, scripts and GPU caches."
 effect = "下次打开会慢几秒，然后自动重建。"
+effect_en = "The next launch is a few seconds slower, then they rebuild."
 
 [[rule]]
 id = "claude-desktop-log"
-agent = "claude-desktop"
-name = "运行日志"
+agent = "claude"
+name = "桌面端运行日志"
+name_en = "Desktop app logs"
 base = "{home}/Library/Logs/Claude"
 paths = ["*"]
 level = "safe"
 idle_hours = 168
 why = "应用自己的日志。"
+why_en = "The app's own logs."
 effect = "查不到一周以前的日志。"
+effect_en = "Logs older than a week can't be looked up."
 
 [[rule]]
 id = "claude-desktop-upload"
-agent = "claude-desktop"
+agent = "claude"
 name = "对话里传过的图片"
+name_en = "Images sent in conversations"
 base = "{home}/Library/Application Support/Claude/pending-uploads"
 paths = ["*"]
 level = "confirm"
 idle_hours = 720
 why = "发给 Claude 的截图和图片，本地留了一份。"
+why_en = "Screenshots and images you sent to Claude, kept as local copies."
 effect = "旧对话里的图片可能显示不出来。"
+effect_en = "Images in old conversations may not display."
 
 [[rule]]
 id = "claude-desktop-vm"
-agent = "claude-desktop"
+agent = "claude"
 name = "虚拟机镜像"
+name_en = "Virtual machine image"
 base = "{home}/Library/Application Support/Claude"
 paths = ["vm_bundles"]
 level = "keep"
 why = "Cowork 用的 Linux 虚拟机。"
+why_en = "The Linux virtual machine that Cowork uses."
 effect = "手动删除会让 Cowork 不能用，或者重新下载一遍。"
+effect_en = "Deleting it by hand breaks Cowork or makes it download again."
 
 [[rule]]
 id = "claude-desktop-runtime"
-agent = "claude-desktop"
+agent = "claude"
 name = "内置程序和会话数据"
+name_en = "Built-in programs and session data"
 base = "{home}/Library/Application Support/Claude"
 paths = ["claude-code", "claude-code-vm", "claude-code-fixed", "uv-runtime", "Claude Extensions", "local-agent-mode-sessions", "claude-code-sessions", "side-session-notes", "git-shadow"]
 level = "keep"
 why = "应用运行要用的程序，以及你的会话和改动记录。"
+why_en = "Programs the app needs, plus your sessions and change history."
 effect = "删除会丢会话，或者让应用不能正常工作。"
+effect_en = "Deleting them loses sessions or breaks the app."
 
 [[rule]]
 id = "claude-desktop-workspace"
-agent = "claude-desktop"
+agent = "claude"
 name = "自动建的工作区"
+name_en = "Auto-created workspaces"
 base = "{home}/Library/Application Support/Claude/scratch-workspaces"
 paths = ["*/*/*"]
 level = "confirm"
@@ -202,102 +246,129 @@ idle_hours = 720
 rescue = true
 auto_workspace = true
 why = "没有选项目就开始的对话，会建一个临时工作区。"
+why_en = "A conversation started without a project gets a temporary workspace."
 effect = "旧对话找不到这些文件。"
+effect_en = "Old conversations can't find these files."
 
 # ───────── Codex ─────────
 [[rule]]
 id = "codex-plugin-staging"
 agent = "codex"
 name = "插件安装残留"
+name_en = "Plugin install leftovers"
 base = "{home}/.codex/plugins/.marketplace-plugin-source-staging"
 paths = ["*"]
 level = "safe"
 idle_hours = 168
 why = "安装插件时下载的整个插件市场，装完没有删，一份约 470M。"
+why_en = "The whole plugin marketplace, downloaded during an install and never removed. About 470M per copy."
 effect = "没有影响，已装好的插件在别的目录。"
+effect_en = "No effect. Installed plugins live elsewhere."
 
 [[rule]]
 id = "codex-tmp"
 agent = "codex"
 name = "临时目录和半截文件"
+name_en = "Temporary folders and partial files"
 base = "{home}/.codex"
 paths = [".tmp/git-*", "..codex-global-state.json.tmp-*"]
 level = "safe"
 idle_hours = 168
 why = "拉取代码和保存设置时中断留下的。"
+why_en = "Left behind when fetching code or saving settings was interrupted."
 effect = "没有影响。"
+effect_en = "No effect."
 
 [[rule]]
 id = "codex-old-release"
 agent = "codex"
 name = "旧版后台程序"
+name_en = "Old background service versions"
 base = "{home}/.codex/packages/app-server-daemon/releases"
 paths = ["*"]
 level = "safe"
 idle_hours = 72
 keep_link = "{home}/.codex/packages/app-server-daemon/current"
 why = "更新后旧版本还留着，每个约 400M。"
+why_en = "Old versions stay after an update, about 400M each."
 effect = "没有影响。正在用的版本不会动。"
+effect_en = "No effect. The version in use is kept."
 
 [[rule]]
 id = "codex-cache"
 agent = "codex"
 name = "网页和插件目录缓存"
+name_en = "Web and plugin catalog caches"
 base = "{home}"
 paths = ["Library/Caches/Codex/Default", ".codex/cache/remote_plugin_catalog", "Library/Application Support/Codex/GraphiteDawnCache"]
 level = "safe"
 quit = ["ChatGPT.app", "Codex.app"]
 why = "内置浏览器和插件列表的缓存。"
+why_en = "Caches for the built-in browser and the plugin list."
 effect = "下次打开会重新加载，登录状态不受影响。"
+effect_en = "They reload next time. You stay signed in."
 
 [[rule]]
 id = "codex-image"
 agent = "codex"
 name = "一个月前生成的图片"
+name_en = "Images generated over a month ago"
 base = "{home}/.codex/generated_images"
 paths = ["*"]
 level = "confirm"
 idle_hours = 720
 why = "Codex 画的每张图都留在这里，项目里用到的通常另有一份。"
+why_en = "Every image Codex draws stays here. Ones used in a project usually have another copy."
 effect = "旧对话里的图片显示不出来。没有另存的图只有这一份。"
+effect_en = "Images in old conversations won't display. Images you never saved elsewhere exist only here."
 
 [[rule]]
 id = "codex-session"
 agent = "codex"
 name = "旧会话记录"
+name_en = "Old conversations"
 base = "{home}/.codex/sessions"
 paths = ["*/*/*"]
 level = "confirm"
 idle_hours = 720
 why = "每次对话的完整记录，按日期存放。"
+why_en = "The full record of every conversation, stored by date."
 effect = "这些对话不能再打开或继续。"
+effect_en = "These conversations can't be reopened or continued."
 
 [[rule]]
 id = "codex-trash"
 agent = "codex"
 name = "Codex 的回收目录"
+name_en = "Codex's trash folder"
 base = "{home}/.codex-trash"
 paths = ["*"]
 level = "confirm"
 idle_hours = 720
 rescue = true
 why = "Codex 代替删除、挪到这里的旧文件。"
+why_en = "Old files Codex moved here instead of deleting."
 effect = "这些旧文件不能再找回。"
+effect_en = "These files can't be recovered."
 
 [[rule]]
 id = "codex-runtime"
 agent = "codex"
 name = "运行环境"
+name_en = "Runtime"
 base = "{home}"
 paths = [".cache/codex-runtimes", "Library/Application Support/Codex/artifact-sessions"]
 level = "keep"
 why = "Codex 处理文档、表格时用的 Python 和 Node。"
+why_en = "The Python and Node that Codex uses for documents and spreadsheets."
 effect = "删除后会重新下载约 1.3G，省不下空间。"
+effect_en = "It downloads about 1.3G again, so no space is saved."
 
 [[rule]]
 id = "codex-workspace"
 agent = "codex"
 name = "自动建的工作区"
+name_en = "Auto-created workspaces"
 base = "{home}/Documents/Codex"
 paths = ["*/*"]
 level = "confirm"
@@ -305,57 +376,72 @@ idle_hours = 720
 rescue = true
 auto_workspace = true
 why = "没有选项目就开始的对话，Codex 会按日期在“文稿”里建一个目录。"
+why_en = "A conversation started without a project gets a dated folder in Documents."
 effect = "旧对话找不到这些文件。"
+effect_en = "Old conversations can't find these files."
 
 # ───────── Antigravity ─────────
 [[rule]]
 id = "agy-cache"
 agent = "antigravity"
 name = "编辑器缓存"
+name_en = "Editor caches"
 base = "{home}/Library/Application Support/Antigravity"
 paths = ["Cache", "CachedData", "Code Cache", "GPUCache", "GraphiteDawnCache", "CachedExtensionVSIXs", "Crashpad/completed", "Crashpad/pending"]
 level = "safe"
 quit = ["Antigravity.app"]
 why = "界面缓存、扩展安装包和崩溃报告。"
+why_en = "Interface caches, extension installers and crash reports."
 effect = "下次打开会慢几秒。"
+effect_en = "The next launch is a few seconds slower."
 
 [[rule]]
 id = "agy-update"
 agent = "antigravity"
 name = "更新安装包"
+name_en = "Update installers"
 base = "{home}/Library/Caches/com.google.antigravity"
 paths = ["update.zip", "pending/*"]
 level = "safe"
 idle_hours = 72
 quit = ["Antigravity.app"]
 why = "自动更新下载的安装包，同一个包会存两份。"
+why_en = "Installers downloaded by auto-update. The same package is stored twice."
 effect = "还没装的更新需要重新下载。"
+effect_en = "Updates not yet installed download again."
 
 [[rule]]
 id = "agy-backup"
 agent = "antigravity"
 name = "升级前的整份备份"
+name_en = "Full backup from before an upgrade"
 base = "{home}/.gemini"
 paths = ["antigravity-backup"]
 level = "confirm"
 idle_hours = 336
 why = "升级时把 antigravity-ide 整个复制了一份。"
+why_en = "The upgrade copied the whole antigravity-ide folder."
 effect = "升级后对话没有丢，就用不到它。"
+effect_en = "Not needed if your conversations survived the upgrade."
 
 [[rule]]
 id = "agy-data"
 agent = "antigravity"
 name = "对话、知识和扩展"
+name_en = "Conversations, knowledge and extensions"
 base = "{home}"
 paths = [".gemini/antigravity/brain", ".gemini/antigravity/conversations", ".gemini/antigravity/implicit", ".gemini/antigravity/knowledge", ".gemini/antigravity-cli", ".gemini/antigravity-ide", ".gemini/antigravity-browser-profile", ".antigravity/extensions"]
 level = "keep"
 why = "对话记录、积累的知识、内置浏览器的登录状态和装过的扩展。"
+why_en = "Conversations, accumulated knowledge, the built-in browser's sign-ins and installed extensions."
 effect = "对话有索引，只删文件会打不开。请在 Antigravity 里删除对话。"
+effect_en = "Conversations are indexed, so deleting files breaks them. Delete conversations inside Antigravity."
 
 [[rule]]
 id = "agy-workspace"
 agent = "antigravity"
 name = "自动建的工作区"
+name_en = "Auto-created workspaces"
 base = "{home}/.gemini/antigravity/playground"
 paths = ["*"]
 level = "confirm"
@@ -363,58 +449,73 @@ idle_hours = 720
 rescue = true
 auto_workspace = true
 why = "没有选项目就开始的对话，会建一个随机名字的目录。"
+why_en = "A conversation started without a project gets a folder with a random name."
 effect = "旧对话找不到这些文件。"
+effect_en = "Old conversations can't find these files."
 
 # ───────── WorkBuddy ─────────
 [[rule]]
 id = "workbuddy-update"
 agent = "workbuddy"
 name = "更新残留"
+name_en = "Update leftovers"
 base = "{home}/Library/Caches/com.tencent.workbuddy.mac.BundleMigration"
 paths = ["extracted/*", "downloads/*"]
 level = "confirm"
 idle_hours = 72
 quit = ["WorkBuddy.app"]
 why = "更新时下载和解压的整个应用。更新中断就会一直留着。"
+why_en = "The whole app, downloaded and unpacked during an update. It stays if the update was interrupted."
 effect = "还没装完的更新要重新下载。建议先打开 WorkBuddy，看更新能不能装完。"
+effect_en = "An unfinished update downloads again. Open WorkBuddy first to see whether the update can finish."
 
 [[rule]]
 id = "workbuddy-backup"
 agent = "workbuddy"
 name = "更新前的旧版备份"
+name_en = "Backup of the old version"
 base = "{home}/Library/Caches/com.tencent.workbuddy.mac.BundleMigration/backups"
 paths = ["*"]
 level = "confirm"
 idle_hours = 72
 quit = ["WorkBuddy.app"]
 why = "更新前把旧版应用整个备份了一份。"
+why_en = "The old app, backed up in full before an update."
 effect = "更新失败时不能自动退回。WorkBuddy 能正常打开就用不到。"
+effect_en = "A failed update can't roll back by itself. Not needed if WorkBuddy opens normally."
 
 [[rule]]
 id = "workbuddy-log"
 agent = "workbuddy"
 name = "运行日志"
+name_en = "Logs"
 base = "{home}/.workbuddy/logs"
 paths = ["*"]
 level = "safe"
 idle_hours = 168
 why = "应用自己的日志。"
+why_en = "The app's own logs."
 effect = "查不到一周以前的日志。"
+effect_en = "Logs older than a week can't be looked up."
 
 [[rule]]
 id = "workbuddy-runtime"
 agent = "workbuddy"
 name = "程序、插件和工作数据"
+name_en = "Programs, plugins and work data"
 base = "{home}"
 paths = [".workbuddy/binaries", ".workbuddy/plugins", ".workbuddy/connectors-marketplace", ".workbuddy/projects", ".workbuddy/storage"]
 level = "keep"
 why = "运行要用的程序，以及你在 WorkBuddy 里做的东西。"
+why_en = "Programs it needs, plus what you made in WorkBuddy."
 effect = "删除会让应用重新下载，或者丢工作内容。"
+effect_en = "Deleting them makes the app download again or loses your work."
 
 [[rule]]
 id = "workbuddy-workspace"
 agent = "workbuddy"
 name = "自动建的工作区"
+name_en = "Auto-created workspaces"
 base = "{home}/WorkBuddy"
 paths = ["*"]
 level = "confirm"
@@ -422,68 +523,86 @@ idle_hours = 720
 rescue = true
 auto_workspace = true
 why = "每个任务按时间建一个目录，过程文件和结果都在里面。"
+why_en = "Each task gets a dated folder that holds its working files and results."
 effect = "旧对话找不到这些文件。"
+effect_en = "Old conversations can't find these files."
 
 # ───────── 豆包 ─────────
 [[rule]]
 id = "doubao-update"
 agent = "doubao"
 name = "更新安装包"
+name_en = "Update installers"
 base = "{home}/Library/Application Support/Doubao/update/update_download"
 paths = ["*"]
 level = "safe"
 idle_hours = 72
 quit = ["Doubao.app"]
 why = "自动更新下载的安装包，一个约 600M。"
+why_en = "Installers downloaded by auto-update, about 600M each."
 effect = "还没装的更新需要重新下载。"
+effect_en = "Updates not yet installed download again."
 
 [[rule]]
 id = "doubao-log"
 agent = "doubao"
 name = "运行日志"
+name_en = "Logs"
 base = "{home}/Library/Application Support/Doubao/sdk_storage/log"
 paths = ["*"]
 level = "safe"
 idle_hours = 72
 quit = ["Doubao.app"]
 why = "各个组件的日志，能攒到几百兆。"
+why_en = "Logs from each component. They can add up to hundreds of megabytes."
 effect = "查不到旧日志。"
+effect_en = "Old logs can't be looked up."
 
 [[rule]]
 id = "doubao-cache"
 agent = "doubao"
 name = "网页和图形缓存"
+name_en = "Web and graphics caches"
 base = "{home}/Library"
 paths = ["Caches/Doubao/*", "Application Support/Doubao/GraphiteDawnCache", "Application Support/Doubao/GrShaderCache", "Application Support/Doubao/ShaderCache"]
 level = "safe"
 quit = ["Doubao.app"]
 why = "界面图片、脚本和显卡缓存。"
+why_en = "Interface images, scripts and GPU caches."
 effect = "下次打开会慢几秒。"
+effect_en = "The next launch is a few seconds slower."
 
 [[rule]]
 id = "doubao-audio"
 agent = "doubao"
 name = "本地录音"
+name_en = "Local recordings"
 base = "{home}/Library/Application Support/Doubao/client_local_file"
 paths = ["recorded_audio"]
 level = "keep"
 why = "豆包录音功能存在本地的录音。"
+why_en = "Recordings saved on this Mac by Doubao's recorder."
 effect = "这是你的录音。不要的请在豆包里删除。"
+effect_en = "These are your recordings. Delete unwanted ones inside Doubao."
 
 [[rule]]
 id = "doubao-runtime"
 agent = "doubao"
 name = "运行环境和登录状态"
+name_en = "Runtime and sign-in state"
 base = "{home}"
 paths = ["Library/Application Support/Doubao/sandbox_runtime", "Library/Application Support/Doubao/gecko_cache", "Library/Application Support/Doubao/hot_fix", "Library/Application Support/Doubao/Default"]
 level = "keep"
 why = "执行任务用的沙箱、界面资源和登录状态。"
+why_en = "The task sandbox, interface resources and sign-in state."
 effect = "删除会让应用重新下载，或者要重新登录。"
+effect_en = "Deleting them makes the app download again or signs you out."
 
 [[rule]]
 id = "doubao-workspace"
 agent = "doubao"
 name = "自动建的工作区"
+name_en = "Auto-created workspaces"
 base = "{home}/Doubao/chats"
 paths = ["*"]
 level = "confirm"
@@ -491,89 +610,112 @@ idle_hours = 720
 rescue = true
 auto_workspace = true
 why = "聊天里生成或处理过的文件，每个聊天一个目录。"
+why_en = "Files created or processed in chats, one folder per chat."
 effect = "旧对话找不到这些文件。"
+effect_en = "Old conversations can't find these files."
 
 # ───────── Cursor ─────────
 [[rule]]
 id = "cursor-cache"
 agent = "cursor"
 name = "编辑器缓存"
+name_en = "Editor caches"
 base = "{home}/Library/Application Support/Cursor"
 paths = ["CachedData", "Cache", "Code Cache", "GPUCache", "GraphiteDawnCache", "DawnWebGPUCache"]
 level = "safe"
 quit = ["Cursor.app"]
 why = "每个版本各存一份编译缓存。"
+why_en = "Each version keeps its own compile cache."
 effect = "下次打开会慢几秒。"
+effect_en = "The next launch is a few seconds slower."
 
 [[rule]]
 id = "cursor-log"
 agent = "cursor"
 name = "运行日志"
+name_en = "Logs"
 base = "{home}/Library/Application Support/Cursor/logs"
 paths = ["*"]
 level = "safe"
 idle_hours = 168
 why = "应用自己的日志。"
+why_en = "The app's own logs."
 effect = "查不到一周以前的日志。"
+effect_en = "Logs older than a week can't be looked up."
 
 [[rule]]
 id = "cursor-agent-old"
 agent = "cursor"
 name = "旧版命令行程序"
+name_en = "Old command-line versions"
 base = "{home}/.local/share/cursor-agent/versions"
 paths = ["*"]
 level = "safe"
 idle_hours = 72
 keep_link = "{home}/.local/bin/cursor-agent"
 why = "更新后旧版本还留着。"
+why_en = "Old versions stay after an update."
 effect = "没有影响。正在用的版本不会动。"
+effect_en = "No effect. The version in use is kept."
 
 # ───────── 通义灵码 ─────────
 [[rule]]
 id = "lingma-old-version"
 agent = "lingma"
 name = "旧版本程序"
+name_en = "Old versions of the program"
 base = "{home}/.lingma/vscode/bin"
 paths = ["[0-9]*"]
 level = "safe"
 idle_hours = 168
 keep_newest = 1
 why = "每次更新都留下上一版，每个约 90M。"
+why_en = "Every update leaves the previous version behind, about 90M each."
 effect = "没有影响。最新的一版不会动。"
+effect_en = "No effect. The newest version is kept."
 
 [[rule]]
 id = "lingma-tmp"
 agent = "lingma"
 name = "临时文件和日志"
+name_en = "Temporary files and logs"
 base = "{home}/.lingma"
 paths = ["tmp/*", "logs/*"]
 level = "safe"
 idle_hours = 168
 why = "插件运行时的临时文件和日志。"
+why_en = "Temporary files and logs from the plugin."
 effect = "没有影响。"
+effect_en = "No effect."
 
 [[rule]]
 id = "lingma-index"
 agent = "lingma"
 name = "代码索引"
+name_en = "Code indexes"
 base = "{home}/.lingma/vscode/sharedClientCache/index"
 paths = ["*"]
 level = "confirm"
 idle_hours = 720
 why = "给打开过的项目建的搜索索引，不会随项目删除。"
+why_en = "Search indexes for projects you opened. They stay after a project is deleted."
 effect = "再打开这些项目时要重新建索引，大项目要几分钟。"
+effect_en = "Opening those projects again rebuilds the index, which takes minutes for large ones."
 
 # ───────── ego lite ─────────
 [[rule]]
 id = "ego-cache"
 agent = "ego"
 name = "浏览器缓存"
+name_en = "Browser caches"
 base = "{home}/Library/Caches/Citro Labs/ego lite"
 paths = ["*/Cache", "*/Code Cache"]
 level = "safe"
 quit = ["ego lite.app"]
 why = "Agent 浏览网页时留下的缓存。"
+why_en = "Caches left when agents browse the web."
 effect = "网页第一次打开会慢一点，登录状态不受影响。"
+effect_en = "Pages load a little slower the first time. You stay signed in."
 
 # ───────── 工作目录 ─────────
 # 位置来自各 Agent 自己的记录：它们在哪些目录里干过活，就只看哪些目录。
@@ -581,42 +723,52 @@ effect = "网页第一次打开会慢一点，登录状态不受影响。"
 id = "ws-worktree"
 agent = "workspace"
 name = "废弃的 Git 工作树"
+name_en = "Abandoned Git worktrees"
 kind = "worktree"
 base = "{home}"
 paths = ["*"]
 level = "confirm"
 idle_hours = 48
 why = "Agent 为每个任务复制一份代码。任务做完，目录通常还留着。"
+why_en = "Agents copy the code for each task. The folder usually stays after the task is done."
 effect = "删除目录，保留分支，随时能重新检出。有未提交改动或独有文件的不会动。"
+effect_en = "The folder is removed and the branch is kept, so you can check it out again. Worktrees with uncommitted changes or files that exist only there are kept."
 
 [[rule]]
 id = "ws-deps"
 agent = "workspace"
 name = "闲置项目的依赖和编译缓存"
+name_en = "Dependencies and build caches in idle projects"
 kind = "workspace"
 base = "{home}"
 paths = ["node_modules", ".venv", "venv", "target", "Pods", ".next", ".nuxt", ".turbo", ".gradle", "miniprogram_npm"]
 level = "safe"
 idle_hours = 720
 why = "装出来或编译出来的东西，一个项目常有几百兆。"
+why_en = "Installed or compiled files, often hundreds of megabytes per project."
 effect = "再打开这个项目时，要重新安装依赖。"
+effect_en = "Reinstall dependencies when you open the project again."
 
 [[rule]]
 id = "ws-test"
 agent = "workspace"
 name = "测试留下的截图、记录和缓存"
+name_en = "Test screenshots, traces and caches"
 kind = "workspace"
 base = "{home}"
 paths = [".playwright-mcp", "test-results", "playwright-report", "coverage", "__pycache__", ".pytest_cache", ".ruff_cache", ".mypy_cache"]
 level = "safe"
 idle_hours = 168
 why = "Agent 测试网页和代码时自动存的。"
+why_en = "Saved automatically when agents test pages and code."
 effect = "看不到旧的测试截图和报告。"
+effect_en = "Old test screenshots and reports are gone."
 
 [[rule]]
 id = "ws-build"
 agent = "workspace"
 name = "闲置项目的打包结果"
+name_en = "Build output in idle projects"
 kind = "workspace"
 base = "{home}"
 paths = ["dist", "build", "out"]
@@ -624,12 +776,15 @@ level = "confirm"
 idle_hours = 720
 rescue = true
 why = "打包生成的文件，没进 Git。"
+why_en = "Files produced by a build and not in Git."
 effect = "要用时重新打包。发布过的成品可能只在这里，请先看一眼。"
+effect_en = "Build again when needed. A released build may exist only here, so check first."
 
 [[rule]]
 id = "ws-untracked"
 agent = "workspace"
 name = "没进 Git 的大目录"
+name_en = "Large folders not in Git"
 kind = "untracked"
 base = "{home}"
 paths = ["*"]
@@ -637,79 +792,102 @@ level = "confirm"
 idle_hours = 168
 rescue = true
 why = "视频中间文件、素材、导出结果这类，项目设置了不进 Git，本机可能是唯一一份。"
+why_en = "Video working files, assets, exports and the like. The project keeps them out of Git, so this Mac may hold the only copy."
 effect = "项目里不再有这些文件。请先确认是中间产物，不是素材。"
+effect_en = "The project no longer has these files. Check that they are intermediate files, not source material."
 
 # ───────── 共用的开发缓存 ─────────
 [[rule]]
 id = "dev-npm"
 agent = "dev"
 name = "npm 下载缓存"
+name_en = "npm download cache"
 base = "{home}/.npm"
 paths = ["_cacache"]
 level = "safe"
 idle_hours = 1
 why = "Agent 装依赖时下载过的包。"
+why_en = "Packages downloaded when agents install dependencies."
 effect = "下次安装要重新下载。"
+effect_en = "The next install downloads again."
 
 [[rule]]
 id = "dev-npx"
 agent = "dev"
 name = "npx 临时安装的工具"
+name_en = "Tools installed by npx"
 base = "{home}/.npm/_npx"
 paths = ["*"]
 level = "confirm"
 idle_hours = 720
 why = "每个用 npx 启动的 MCP 服务或工具各装一份。"
+why_en = "One copy for each MCP server or tool started with npx."
 effect = "下次用到会重新下载。离线时可能启动不了。"
+effect_en = "They download again when next used and may not start offline."
 
 [[rule]]
 id = "dev-bun"
 agent = "dev"
 name = "Bun 下载缓存"
+name_en = "Bun download cache"
 base = "{home}/.bun/install"
 paths = ["cache"]
 level = "safe"
 idle_hours = 24
 why = "Bun 下载过的包。"
+why_en = "Packages Bun has downloaded."
 effect = "下次安装要重新下载。"
+effect_en = "The next install downloads again."
 
 [[rule]]
 id = "dev-pip"
 agent = "dev"
 name = "pip 下载缓存"
+name_en = "pip download cache"
 base = "{home}/Library/Caches/pip"
 paths = ["*"]
 level = "safe"
 idle_hours = 24
 why = "pip 下载过的包。"
+why_en = "Packages pip has downloaded."
 effect = "下次安装要重新下载。"
+effect_en = "The next install downloads again."
 
 [[rule]]
 id = "dev-uv"
 agent = "dev"
 name = "uv 缓存"
+name_en = "uv cache"
 base = "{home}/.cache"
 paths = ["uv"]
 level = "keep"
 why = "uv 的包和临时环境，正在运行的工具可能就在里面。"
+why_en = "uv's packages and temporary environments. A running tool may live here."
 effect = "请用 uv 自己的命令清理：uv cache prune。"
+effect_en = "Clean it with uv's own command: uv cache prune."
 
 [[rule]]
 id = "dev-playwright"
 agent = "dev"
 name = "自动化测试用的浏览器"
+name_en = "Browsers for automated testing"
 base = "{home}/Library/Caches"
 paths = ["ms-playwright", "ms-playwright-go", "ms-playwright-mcp"]
 level = "keep"
 why = "Agent 打开网页、截图时用的浏览器。"
+why_en = "Browsers agents use to open pages and take screenshots."
 effect = "删除后测试会失败，要重新下载。"
+effect_en = "Tests fail until the browsers download again."
 
 [[rule]]
 id = "dev-model"
 agent = "dev"
 name = "本地模型"
+name_en = "Local models"
 base = "{home}/.cache"
 paths = ["whisper", "refact", "huggingface"]
 level = "keep"
 why = "语音识别、代码补全用的模型文件。"
+why_en = "Model files for speech recognition and code completion."
 effect = "删除后用到时要重新下载。不再用的可以自己删。"
+effect_en = "They download again when needed. Delete the ones you no longer use yourself."
