@@ -1,0 +1,18 @@
+[package]
+name = "saowei-app"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "saowei-app"
+path = "src/main.rs"
+
+[dependencies]
+saowei-core.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tao = "0.38"
+wry = "0.58"
+muda = "0.22"

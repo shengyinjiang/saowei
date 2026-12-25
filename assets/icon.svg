@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <linearGradient id="ground" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#3C4F88"/>
+      <stop offset="1" stop-color="#22305A"/>
+    </linearGradient>
+    <linearGradient id="fur" x1="0.9" y1="0" x2="0.1" y2="1">
+      <stop offset="0" stop-color="#F0962B"/>
+      <stop offset="1" stop-color="#FBC04A"/>
+    </linearGradient>
+  </defs>
+  <rect x="100" y="100" width="824" height="824" rx="186" fill="url(#ground)"/>
+  <!-- 尾巴 -->
+  <path fill="url(#fur)" d="M688 214 C712 196 748 204 760 232 C822 372 806 540 700 646 C600 746 440 776 268 742 C322 712 340 676 356 624 C392 508 470 452 562 414 C654 376 700 312 688 214 Z"/>
+  <!-- 白尾尖：锯齿边 -->
+  <path fill="#FFF7E6" d="M268 742 C322 712 340 676 356 624 C364 598 374 575 386 554 L418 610 L452 578 L470 642 L512 622 L508 688 L554 690 L532 752 C452 766 362 761 268 742 Z"/>
+  <!-- 被扫走的碎屑 -->
+  <g fill="#9FB1E4">
+    <rect x="196" y="640" width="62" height="62" rx="16" transform="rotate(-14 227 671)"/>
+    <rect x="232" y="540" width="42" height="42" rx="11" transform="rotate(18 253 561)"/>
+    <rect x="168" y="566" width="28" height="28" rx="8" transform="rotate(-24 182 580)"/>
+  </g>
+</svg>

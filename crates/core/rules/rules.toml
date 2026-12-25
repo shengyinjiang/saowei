@@ -1,0 +1,707 @@
+# 扫尾的清理规则。程序只负责执行，清什么、不清什么都写在这里。
+#
+# level：safe    放心清：会自动重新生成，或已确认没用。直接删除，立刻腾出空间。
+#        confirm 要你看：可能还有用。默认不勾选，清理时先移到暂存区，可以恢复。
+#        keep    只提示：告诉你占了多少，扫尾不会动它。
+# base：起始目录；paths：base 下面的匹配项，每一段可以用 * 通配。
+# idle_hours：最近这么多小时内有改动的，算"最近还在用"，不清。
+# quit：这些应用开着时不清。
+# keep_link：这个符号链接指向的版本正在用，不清；比它新的也不清。
+# keep_newest：没有链接可查时，按版本号保留最新的几个。
+# rescue：清理前找一遍报告、视频、文档这类成果。
+# auto_workspace：Agent 为每次对话自动建的工作区。
+# kind：不写就是按 base 和 paths 找；worktree、workspace、untracked 在工作目录里找。
+# companion：清理 xxx.jsonl 时，一起处理同名目录 xxx。
+
+[[agent]]
+id = "claude"
+name = "Claude Code"
+[[agent]]
+id = "claude-desktop"
+name = "Claude 桌面端"
+[[agent]]
+id = "codex"
+name = "Codex"
+[[agent]]
+id = "antigravity"
+name = "Antigravity（agy）"
+[[agent]]
+id = "workbuddy"
+name = "WorkBuddy"
+[[agent]]
+id = "doubao"
+name = "豆包"
+[[agent]]
+id = "cursor"
+name = "Cursor"
+[[agent]]
+id = "lingma"
+name = "通义灵码"
+[[agent]]
+id = "ego"
+name = "ego lite"
+[[agent]]
+id = "workspace"
+name = "工作目录"
+[[agent]]
+id = "dev"
+name = "共用的开发缓存"
+
+# ───────── Claude Code ─────────
+[[rule]]
+id = "claude-tmp-session"
+agent = "claude"
+name = "会话临时目录"
+base = "{tmp}/claude-{uid}/s"
+paths = ["*"]
+level = "safe"
+idle_hours = 48
+rescue = true
+why = "每个会话一个草稿目录，会话结束后不会自己清，要等重启电脑。"
+effect = "没有影响。里面有报告、视频这类成果的，会改成要你看。"
+
+[[rule]]
+id = "claude-tmp-project"
+agent = "claude"
+name = "按项目存放的临时目录"
+base = "{tmp}/claude-{uid}"
+paths = ["-*/*"]
+level = "safe"
+idle_hours = 48
+rescue = true
+why = "旧版会话的草稿、后台命令的输出。"
+effect = "没有影响。"
+
+[[rule]]
+id = "claude-tmp-misc"
+agent = "claude"
+name = "零散的状态文件"
+base = "{tmp}/claude-{uid}"
+paths = ["cache-break-state-*.json", "bash-edit-diff/*"]
+level = "safe"
+idle_hours = 48
+why = "缓存状态和命令改动对比，会话结束后不再使用。"
+effect = "没有影响。"
+
+[[rule]]
+id = "claude-old-version"
+agent = "claude"
+name = "旧版本程序"
+base = "{home}/.local/share/claude/versions"
+paths = ["*"]
+level = "safe"
+idle_hours = 72
+keep_link = "{home}/.local/bin/claude"
+why = "每次自动更新都会留下上一版，每个约 200 到 400M。"
+effect = "不能直接退回旧版，需要时重新下载。正在用的版本不会动。"
+
+[[rule]]
+id = "claude-mcp-log"
+agent = "claude"
+name = "MCP 日志"
+base = "{home}/Library/Caches/claude-cli-nodejs"
+paths = ["*/*"]
+level = "safe"
+idle_hours = 168
+why = "每个项目、每个 MCP 服务各记一份运行日志。"
+effect = "查不到一周以前的 MCP 报错。"
+
+[[rule]]
+id = "claude-transcript"
+agent = "claude"
+name = "旧会话记录"
+base = "{home}/.claude/projects"
+paths = ["*/*.jsonl"]
+level = "confirm"
+idle_hours = 720
+companion = true
+why = "每次对话的完整记录，只增不减，常常是最大的一项。"
+effect = "这些对话不能再打开或继续。每个项目的 memory 目录不会动。"
+
+[[rule]]
+id = "claude-file-history"
+agent = "claude"
+name = "文件改动备份"
+base = "{home}/.claude/file-history"
+paths = ["*"]
+level = "confirm"
+idle_hours = 720
+why = "用来把文件退回到对话中的某一步。"
+effect = "一个月前的对话不能再回退文件。"
+
+# ───────── Claude 桌面端 ─────────
+[[rule]]
+id = "claude-desktop-cache"
+agent = "claude-desktop"
+name = "网页和图形缓存"
+base = "{home}/Library/Application Support/Claude"
+paths = ["Cache.noindex", "Cache", "Code Cache", "GPUCache", "GraphiteDawnCache", "DawnWebGPUCache", "DawnGraphiteCache"]
+level = "safe"
+quit = ["Claude.app"]
+why = "界面图片、脚本和显卡缓存。"
+effect = "下次打开会慢几秒，然后自动重建。"
+
+[[rule]]
+id = "claude-desktop-log"
+agent = "claude-desktop"
+name = "运行日志"
+base = "{home}/Library/Logs/Claude"
+paths = ["*"]
+level = "safe"
+idle_hours = 168
+why = "应用自己的日志。"
+effect = "查不到一周以前的日志。"
+
+[[rule]]
+id = "claude-desktop-upload"
+agent = "claude-desktop"
+name = "对话里传过的图片"
+base = "{home}/Library/Application Support/Claude/pending-uploads"
+paths = ["*"]
+level = "confirm"
+idle_hours = 720
+why = "发给 Claude 的截图和图片，本地留了一份。"
+effect = "旧对话里的图片可能显示不出来。"
+
+[[rule]]
+id = "claude-desktop-vm"
+agent = "claude-desktop"
+name = "虚拟机镜像"
+base = "{home}/Library/Application Support/Claude"
+paths = ["vm_bundles"]
+level = "keep"
+why = "Cowork 用的 Linux 虚拟机。"
+effect = "手动删除会让 Cowork 不能用，或者重新下载一遍。"
+
+[[rule]]
+id = "claude-desktop-runtime"
+agent = "claude-desktop"
+name = "内置程序和会话数据"
+base = "{home}/Library/Application Support/Claude"
+paths = ["claude-code", "claude-code-vm", "claude-code-fixed", "uv-runtime", "Claude Extensions", "local-agent-mode-sessions", "claude-code-sessions", "side-session-notes", "git-shadow"]
+level = "keep"
+why = "应用运行要用的程序，以及你的会话和改动记录。"
+effect = "删除会丢会话，或者让应用不能正常工作。"
+
+[[rule]]
+id = "claude-desktop-workspace"
+agent = "claude-desktop"
+name = "自动建的工作区"
+base = "{home}/Library/Application Support/Claude/scratch-workspaces"
+paths = ["*/*/*"]
+level = "confirm"
+idle_hours = 720
+rescue = true
+auto_workspace = true
+why = "没有选项目就开始的对话，会建一个临时工作区。"
+effect = "旧对话找不到这些文件。"
+
+# ───────── Codex ─────────
+[[rule]]
+id = "codex-plugin-staging"
+agent = "codex"
+name = "插件安装残留"
+base = "{home}/.codex/plugins/.marketplace-plugin-source-staging"
+paths = ["*"]
+level = "safe"
+idle_hours = 168
+why = "安装插件时下载的整个插件市场，装完没有删，一份约 470M。"
+effect = "没有影响，已装好的插件在别的目录。"
+
+[[rule]]
+id = "codex-tmp"
+agent = "codex"
+name = "临时目录和半截文件"
+base = "{home}/.codex"
+paths = [".tmp/git-*", "..codex-global-state.json.tmp-*"]
+level = "safe"
+idle_hours = 168
+why = "拉取代码和保存设置时中断留下的。"
+effect = "没有影响。"
+
+[[rule]]
+id = "codex-old-release"
+agent = "codex"
+name = "旧版后台程序"
+base = "{home}/.codex/packages/app-server-daemon/releases"
+paths = ["*"]
+level = "safe"
+idle_hours = 72
+keep_link = "{home}/.codex/packages/app-server-daemon/current"
+why = "更新后旧版本还留着，每个约 400M。"
+effect = "没有影响。正在用的版本不会动。"
+
+[[rule]]
+id = "codex-cache"
+agent = "codex"
+name = "网页和插件目录缓存"
+base = "{home}"
+paths = ["Library/Caches/Codex/Default", ".codex/cache/remote_plugin_catalog", "Library/Application Support/Codex/GraphiteDawnCache"]
+level = "safe"
+quit = ["ChatGPT.app", "Codex.app"]
+why = "内置浏览器和插件列表的缓存。"
+effect = "下次打开会重新加载，登录状态不受影响。"
+
+[[rule]]
+id = "codex-image"
+agent = "codex"
+name = "一个月前生成的图片"
+base = "{home}/.codex/generated_images"
+paths = ["*"]
+level = "confirm"
+idle_hours = 720
+why = "Codex 画的每张图都留在这里，项目里用到的通常另有一份。"
+effect = "旧对话里的图片显示不出来。没有另存的图只有这一份。"
+
+[[rule]]
+id = "codex-session"
+agent = "codex"
+name = "旧会话记录"
+base = "{home}/.codex/sessions"
+paths = ["*/*/*"]
+level = "confirm"
+idle_hours = 720
+why = "每次对话的完整记录，按日期存放。"
+effect = "这些对话不能再打开或继续。"
+
+[[rule]]
+id = "codex-trash"
+agent = "codex"
+name = "Codex 的回收目录"
+base = "{home}/.codex-trash"
+paths = ["*"]
+level = "confirm"
+idle_hours = 720
+rescue = true
+why = "Codex 代替删除、挪到这里的旧文件。"
+effect = "这些旧文件不能再找回。"
+
+[[rule]]
+id = "codex-runtime"
+agent = "codex"
+name = "运行环境"
+base = "{home}"
+paths = [".cache/codex-runtimes", "Library/Application Support/Codex/artifact-sessions"]
+level = "keep"
+why = "Codex 处理文档、表格时用的 Python 和 Node。"
+effect = "删除后会重新下载约 1.3G，省不下空间。"
+
+[[rule]]
+id = "codex-workspace"
+agent = "codex"
+name = "自动建的工作区"
+base = "{home}/Documents/Codex"
+paths = ["*/*"]
+level = "confirm"
+idle_hours = 720
+rescue = true
+auto_workspace = true
+why = "没有选项目就开始的对话，Codex 会按日期在“文稿”里建一个目录。"
+effect = "旧对话找不到这些文件。"
+
+# ───────── Antigravity ─────────
+[[rule]]
+id = "agy-cache"
+agent = "antigravity"
+name = "编辑器缓存"
+base = "{home}/Library/Application Support/Antigravity"
+paths = ["Cache", "CachedData", "Code Cache", "GPUCache", "GraphiteDawnCache", "CachedExtensionVSIXs", "Crashpad/completed", "Crashpad/pending"]
+level = "safe"
+quit = ["Antigravity.app"]
+why = "界面缓存、扩展安装包和崩溃报告。"
+effect = "下次打开会慢几秒。"
+
+[[rule]]
+id = "agy-update"
+agent = "antigravity"
+name = "更新安装包"
+base = "{home}/Library/Caches/com.google.antigravity"
+paths = ["update.zip", "pending/*"]
+level = "safe"
+idle_hours = 72
+quit = ["Antigravity.app"]
+why = "自动更新下载的安装包，同一个包会存两份。"
+effect = "还没装的更新需要重新下载。"
+
+[[rule]]
+id = "agy-backup"
+agent = "antigravity"
+name = "升级前的整份备份"
+base = "{home}/.gemini"
+paths = ["antigravity-backup"]
+level = "confirm"
+idle_hours = 336
+why = "升级时把 antigravity-ide 整个复制了一份。"
+effect = "升级后对话没有丢，就用不到它。"
+
+[[rule]]
+id = "agy-data"
+agent = "antigravity"
+name = "对话、知识和扩展"
+base = "{home}"
+paths = [".gemini/antigravity/brain", ".gemini/antigravity/conversations", ".gemini/antigravity/implicit", ".gemini/antigravity/knowledge", ".gemini/antigravity-cli", ".gemini/antigravity-ide", ".gemini/antigravity-browser-profile", ".antigravity/extensions"]
+level = "keep"
+why = "对话记录、积累的知识、内置浏览器的登录状态和装过的扩展。"
+effect = "对话有索引，只删文件会打不开。请在 Antigravity 里删除对话。"
+
+[[rule]]
+id = "agy-workspace"
+agent = "antigravity"
+name = "自动建的工作区"
+base = "{home}/.gemini/antigravity/playground"
+paths = ["*"]
+level = "confirm"
+idle_hours = 720
+rescue = true
+auto_workspace = true
+why = "没有选项目就开始的对话，会建一个随机名字的目录。"
+effect = "旧对话找不到这些文件。"
+
+# ───────── WorkBuddy ─────────
+[[rule]]
+id = "workbuddy-update"
+agent = "workbuddy"
+name = "更新残留"
+base = "{home}/Library/Caches/com.tencent.workbuddy.mac.BundleMigration"
+paths = ["extracted/*", "downloads/*"]
+level = "confirm"
+idle_hours = 72
+quit = ["WorkBuddy.app"]
+why = "更新时下载和解压的整个应用。更新中断就会一直留着。"
+effect = "还没装完的更新要重新下载。建议先打开 WorkBuddy，看更新能不能装完。"
+
+[[rule]]
+id = "workbuddy-backup"
+agent = "workbuddy"
+name = "更新前的旧版备份"
+base = "{home}/Library/Caches/com.tencent.workbuddy.mac.BundleMigration/backups"
+paths = ["*"]
+level = "confirm"
+idle_hours = 72
+quit = ["WorkBuddy.app"]
+why = "更新前把旧版应用整个备份了一份。"
+effect = "更新失败时不能自动退回。WorkBuddy 能正常打开就用不到。"
+
+[[rule]]
+id = "workbuddy-log"
+agent = "workbuddy"
+name = "运行日志"
+base = "{home}/.workbuddy/logs"
+paths = ["*"]
+level = "safe"
+idle_hours = 168
+why = "应用自己的日志。"
+effect = "查不到一周以前的日志。"
+
+[[rule]]
+id = "workbuddy-runtime"
+agent = "workbuddy"
+name = "程序、插件和工作数据"
+base = "{home}"
+paths = [".workbuddy/binaries", ".workbuddy/plugins", ".workbuddy/connectors-marketplace", ".workbuddy/projects", ".workbuddy/storage"]
+level = "keep"
+why = "运行要用的程序，以及你在 WorkBuddy 里做的东西。"
+effect = "删除会让应用重新下载，或者丢工作内容。"
+
+[[rule]]
+id = "workbuddy-workspace"
+agent = "workbuddy"
+name = "自动建的工作区"
+base = "{home}/WorkBuddy"
+paths = ["*"]
+level = "confirm"
+idle_hours = 720
+rescue = true
+auto_workspace = true
+why = "每个任务按时间建一个目录，过程文件和结果都在里面。"
+effect = "旧对话找不到这些文件。"
+
+# ───────── 豆包 ─────────
+[[rule]]
+id = "doubao-update"
+agent = "doubao"
+name = "更新安装包"
+base = "{home}/Library/Application Support/Doubao/update/update_download"
+paths = ["*"]
+level = "safe"
+idle_hours = 72
+quit = ["Doubao.app"]
+why = "自动更新下载的安装包，一个约 600M。"
+effect = "还没装的更新需要重新下载。"
+
+[[rule]]
+id = "doubao-log"
+agent = "doubao"
+name = "运行日志"
+base = "{home}/Library/Application Support/Doubao/sdk_storage/log"
+paths = ["*"]
+level = "safe"
+idle_hours = 72
+quit = ["Doubao.app"]
+why = "各个组件的日志，能攒到几百兆。"
+effect = "查不到旧日志。"
+
+[[rule]]
+id = "doubao-cache"
+agent = "doubao"
+name = "网页和图形缓存"
+base = "{home}/Library"
+paths = ["Caches/Doubao/*", "Application Support/Doubao/GraphiteDawnCache", "Application Support/Doubao/GrShaderCache", "Application Support/Doubao/ShaderCache"]
+level = "safe"
+quit = ["Doubao.app"]
+why = "界面图片、脚本和显卡缓存。"
+effect = "下次打开会慢几秒。"
+
+[[rule]]
+id = "doubao-audio"
+agent = "doubao"
+name = "本地录音"
+base = "{home}/Library/Application Support/Doubao/client_local_file"
+paths = ["recorded_audio"]
+level = "keep"
+why = "豆包录音功能存在本地的录音。"
+effect = "这是你的录音。不要的请在豆包里删除。"
+
+[[rule]]
+id = "doubao-runtime"
+agent = "doubao"
+name = "运行环境和登录状态"
+base = "{home}"
+paths = ["Library/Application Support/Doubao/sandbox_runtime", "Library/Application Support/Doubao/gecko_cache", "Library/Application Support/Doubao/hot_fix", "Library/Application Support/Doubao/Default"]
+level = "keep"
+why = "执行任务用的沙箱、界面资源和登录状态。"
+effect = "删除会让应用重新下载，或者要重新登录。"
+
+[[rule]]
+id = "doubao-workspace"
+agent = "doubao"
+name = "自动建的工作区"
+base = "{home}/Doubao/chats"
+paths = ["*"]
+level = "confirm"
+idle_hours = 720
+rescue = true
+auto_workspace = true
+why = "聊天里生成或处理过的文件，每个聊天一个目录。"
+effect = "旧对话找不到这些文件。"
+
+# ───────── Cursor ─────────
+[[rule]]
+id = "cursor-cache"
+agent = "cursor"
+name = "编辑器缓存"
+base = "{home}/Library/Application Support/Cursor"
+paths = ["CachedData", "Cache", "Code Cache", "GPUCache", "GraphiteDawnCache", "DawnWebGPUCache"]
+level = "safe"
+quit = ["Cursor.app"]
+why = "每个版本各存一份编译缓存。"
+effect = "下次打开会慢几秒。"
+
+[[rule]]
+id = "cursor-log"
+agent = "cursor"
+name = "运行日志"
+base = "{home}/Library/Application Support/Cursor/logs"
+paths = ["*"]
+level = "safe"
+idle_hours = 168
+why = "应用自己的日志。"
+effect = "查不到一周以前的日志。"
+
+[[rule]]
+id = "cursor-agent-old"
+agent = "cursor"
+name = "旧版命令行程序"
+base = "{home}/.local/share/cursor-agent/versions"
+paths = ["*"]
+level = "safe"
+idle_hours = 72
+keep_link = "{home}/.local/bin/cursor-agent"
+why = "更新后旧版本还留着。"
+effect = "没有影响。正在用的版本不会动。"
+
+# ───────── 通义灵码 ─────────
+[[rule]]
+id = "lingma-old-version"
+agent = "lingma"
+name = "旧版本程序"
+base = "{home}/.lingma/vscode/bin"
+paths = ["[0-9]*"]
+level = "safe"
+idle_hours = 168
+keep_newest = 1
+why = "每次更新都留下上一版，每个约 90M。"
+effect = "没有影响。最新的一版不会动。"
+
+[[rule]]
+id = "lingma-tmp"
+agent = "lingma"
+name = "临时文件和日志"
+base = "{home}/.lingma"
+paths = ["tmp/*", "logs/*"]
+level = "safe"
+idle_hours = 168
+why = "插件运行时的临时文件和日志。"
+effect = "没有影响。"
+
+[[rule]]
+id = "lingma-index"
+agent = "lingma"
+name = "代码索引"
+base = "{home}/.lingma/vscode/sharedClientCache/index"
+paths = ["*"]
+level = "confirm"
+idle_hours = 720
+why = "给打开过的项目建的搜索索引，不会随项目删除。"
+effect = "再打开这些项目时要重新建索引，大项目要几分钟。"
+
+# ───────── ego lite ─────────
+[[rule]]
+id = "ego-cache"
+agent = "ego"
+name = "浏览器缓存"
+base = "{home}/Library/Caches/Citro Labs/ego lite"
+paths = ["*/Cache", "*/Code Cache"]
+level = "safe"
+quit = ["ego lite.app"]
+why = "Agent 浏览网页时留下的缓存。"
+effect = "网页第一次打开会慢一点，登录状态不受影响。"
+
+# ───────── 工作目录 ─────────
+# 位置来自各 Agent 自己的记录：它们在哪些目录里干过活，就只看哪些目录。
+[[rule]]
+id = "ws-worktree"
+agent = "workspace"
+name = "废弃的 Git 工作树"
+kind = "worktree"
+base = "{home}"
+paths = ["*"]
+level = "confirm"
+idle_hours = 48
+why = "Agent 为每个任务复制一份代码。任务做完，目录通常还留着。"
+effect = "删除目录，保留分支，随时能重新检出。有未提交改动或独有文件的不会动。"
+
+[[rule]]
+id = "ws-deps"
+agent = "workspace"
+name = "闲置项目的依赖和编译缓存"
+kind = "workspace"
+base = "{home}"
+paths = ["node_modules", ".venv", "venv", "target", "Pods", ".next", ".nuxt", ".turbo", ".gradle", "miniprogram_npm"]
+level = "safe"
+idle_hours = 720
+why = "装出来或编译出来的东西，一个项目常有几百兆。"
+effect = "再打开这个项目时，要重新安装依赖。"
+
+[[rule]]
+id = "ws-test"
+agent = "workspace"
+name = "测试留下的截图、记录和缓存"
+kind = "workspace"
+base = "{home}"
+paths = [".playwright-mcp", "test-results", "playwright-report", "coverage", "__pycache__", ".pytest_cache", ".ruff_cache", ".mypy_cache"]
+level = "safe"
+idle_hours = 168
+why = "Agent 测试网页和代码时自动存的。"
+effect = "看不到旧的测试截图和报告。"
+
+[[rule]]
+id = "ws-build"
+agent = "workspace"
+name = "闲置项目的打包结果"
+kind = "workspace"
+base = "{home}"
+paths = ["dist", "build", "out"]
+level = "confirm"
+idle_hours = 720
+rescue = true
+why = "打包生成的文件，没进 Git。"
+effect = "要用时重新打包。发布过的成品可能只在这里，请先看一眼。"
+
+[[rule]]
+id = "ws-untracked"
+agent = "workspace"
+name = "没进 Git 的大目录"
+kind = "untracked"
+base = "{home}"
+paths = ["*"]
+level = "confirm"
+idle_hours = 168
+rescue = true
+why = "视频中间文件、素材、导出结果这类，项目设置了不进 Git，本机可能是唯一一份。"
+effect = "项目里不再有这些文件。请先确认是中间产物，不是素材。"
+
+# ───────── 共用的开发缓存 ─────────
+[[rule]]
+id = "dev-npm"
+agent = "dev"
+name = "npm 下载缓存"
+base = "{home}/.npm"
+paths = ["_cacache"]
+level = "safe"
+idle_hours = 1
+why = "Agent 装依赖时下载过的包。"
+effect = "下次安装要重新下载。"
+
+[[rule]]
+id = "dev-npx"
+agent = "dev"
+name = "npx 临时安装的工具"
+base = "{home}/.npm/_npx"
+paths = ["*"]
+level = "confirm"
+idle_hours = 720
+why = "每个用 npx 启动的 MCP 服务或工具各装一份。"
+effect = "下次用到会重新下载。离线时可能启动不了。"
+
+[[rule]]
+id = "dev-bun"
+agent = "dev"
+name = "Bun 下载缓存"
+base = "{home}/.bun/install"
+paths = ["cache"]
+level = "safe"
+idle_hours = 24
+why = "Bun 下载过的包。"
+effect = "下次安装要重新下载。"
+
+[[rule]]
+id = "dev-pip"
+agent = "dev"
+name = "pip 下载缓存"
+base = "{home}/Library/Caches/pip"
+paths = ["*"]
+level = "safe"
+idle_hours = 24
+why = "pip 下载过的包。"
+effect = "下次安装要重新下载。"
+
+[[rule]]
+id = "dev-uv"
+agent = "dev"
+name = "uv 缓存"
+base = "{home}/.cache"
+paths = ["uv"]
+level = "keep"
+why = "uv 的包和临时环境，正在运行的工具可能就在里面。"
+effect = "请用 uv 自己的命令清理：uv cache prune。"
+
+[[rule]]
+id = "dev-playwright"
+agent = "dev"
+name = "自动化测试用的浏览器"
+base = "{home}/Library/Caches"
+paths = ["ms-playwright", "ms-playwright-go", "ms-playwright-mcp"]
+level = "keep"
+why = "Agent 打开网页、截图时用的浏览器。"
+effect = "删除后测试会失败，要重新下载。"
+
+[[rule]]
+id = "dev-model"
+agent = "dev"
+name = "本地模型"
+base = "{home}/.cache"
+paths = ["whisper", "refact", "huggingface"]
+level = "keep"
+why = "语音识别、代码补全用的模型文件。"
+effect = "删除后用到时要重新下载。不再用的可以自己删。"

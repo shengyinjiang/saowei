@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>扫尾</title>
+<style>/*STYLE*/</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1 id="headline">正在看看 Agent 留下了什么</h1>
+    <p id="subline">大约要十几秒。扫描只读，不会改动任何文件。</p>
+  </div>
+  <div class="disk">
+    <div class="disk-bar" role="img" id="disk-bar"><i></i></div>
+    <p id="disk-text">&nbsp;</p>
+  </div>
+</header>
+<nav role="tablist">
+  <button role="tab" data-view="agents" aria-selected="true">清理</button>
+  <button role="tab" data-view="stash" aria-selected="false">暂存区<span id="stash-count"></span></button>
+  <button role="tab" data-view="rules" aria-selected="false">清理清单</button>
+  <button id="rescan" class="quiet">重新扫描</button>
+</nav>
+<main>
+  <section id="agents" role="tabpanel">
+    <div class="waiting" id="waiting"><svg viewBox="0 0 100 30" aria-hidden="true"><path d="M0 13C25 11 45 2 72 2C88 2 95 10 100 15C95 20 88 28 72 28C45 28 25 19 0 17Z"/></svg></div>
+    <ul class="legend" hidden>
+      <li><i class="clear"></i>放心清</li>
+      <li><i class="look"></i>要你看</li>
+      <li><i class="rest"></i>现在不能清，或只提示</li>
+    </ul>
+    <div id="rows"></div>
+  </section>
+  <section id="stash" role="tabpanel" hidden></section>
+  <section id="rules" role="tabpanel" hidden></section>
+</main>
+<footer hidden>
+  <p id="picked"></p>
+  <button id="clean" class="main">清理</button>
+</footer>
+<dialog id="dialog"></dialog>
+<div id="toast" role="status"></div>
+<script>/*SCRIPT*/</script>
+</body>
+</html>

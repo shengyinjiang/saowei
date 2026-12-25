@@ -1,0 +1,232 @@
+//! 扫尾桌面应用：系统自带的网页视图显示界面，内核负责全部文件操作。
+//! 界面只能传条目编号，不能传路径；路径只从最近一次扫描结果里取。
+
+use muda::{Menu, PredefinedMenuItem, Submenu};
+use saowei_core::clean::{self, Options, Outcome};
+use saowei_core::rules::RuleSet;
+use saowei_core::scan::{self, Report};
+use saowei_core::{Env, history, quarantine};
+use serde::Deserialize;
+use serde_json::{Value, json};
+use std::path::PathBuf;
+use std::process::Command;
+use std::sync::mpsc;
+use tao::dpi::LogicalSize;
+use tao::event::{Event, WindowEvent};
+use tao::event_loop::{ControlFlow, EventLoopBuilder};
+use tao::window::WindowBuilder;
+use wry::WebViewBuilder;
+
+#[derive(Debug, Deserialize)]
+#[serde(tag = "cmd", rename_all = "lowercase")]
+enum Request {
+    Scan,
+    Clean { ids: Vec<String>, rescue: bool },
+    Stash,
+    Restore { id: String },
+    Purge { ids: Vec<String> },
+    Reveal { id: String },
+}
+
+fn page() -> String {
+    include_str!("../ui/index.html")
+        .replace("/*STYLE*/", include_str!("../ui/style.css"))
+        .replace("/*SCRIPT*/", include_str!("../ui/app.js"))
+}
+
+fn main() {
+    if is_demo() && std::env::args().any(|a| a == "--stdio") {
+        return stdio();
+    }
+    let events = EventLoopBuilder::<Value>::with_user_event().build();
+    let proxy = events.create_proxy();
+    let (tx, rx) = mpsc::channel::<Request>();
+
+    // 所有文件操作排队在一个线程里做，界面不会卡，也不会同时清理两次。
+    std::thread::spawn(move || {
+        let mut worker = Worker { set: RuleSet::builtin(), report: None, archive: None };
+        for req in rx {
+            for reply in worker.handle(req) {
+                if proxy.send_event(reply).is_err() {
+                    return;
+                }
+            }
+        }
+    });
+
+    let menu = build_menu();
+    menu.init_for_nsapp();
+
+    let window = WindowBuilder::new()
+        .with_title("扫尾")
+        .with_inner_size(LogicalSize::new(980.0, 760.0))
+        .with_min_inner_size(LogicalSize::new(720.0, 520.0))
+        .build(&events)
+        .expect("窗口打不开");
+
+    let webview = WebViewBuilder::new()
+        .with_html(page())
+        .with_ipc_handler(move |msg| {
+            if let Ok(req) = serde_json::from_str::<Request>(msg.body()) {
+                let _ = tx.send(req);
+            }
+        })
+        // 界面全在程序里，不打开任何外部网页。
+        .with_navigation_handler(|url| url.starts_with("about:") || url.starts_with("data:"))
+        .build(&window)
+        .expect("界面打不开");
+
+    events.run(move |event, _, flow| {
+        *flow = ControlFlow::Wait;
+        let _keep = &menu;
+        match event {
+            Event::UserEvent(reply) => {
+                let _ = webview.evaluate_script(&format!("saowei.receive({reply})"));
+            }
+            Event::WindowEvent { event: WindowEvent::CloseRequested, .. } => *flow = ControlFlow::Exit,
+            _ => {}
+        }
+    });
+}
+
+/// 测试用，只在演示数据下可用：从标准输入逐行读请求，逐行输出回应，不开窗口。
+fn stdio() {
+    let mut worker = Worker { set: RuleSet::builtin(), report: None, archive: None };
+    for line in std::io::stdin().lines().map_while(Result::ok) {
+        let replies = match serde_json::from_str::<Request>(&line) {
+            Ok(req) => worker.handle(req),
+            Err(e) => vec![error(e.to_string())],
+        };
+        println!("{}", Value::from(replies));
+    }
+}
+
+fn build_menu() -> Menu {
+    let menu = Menu::new();
+    let app = Submenu::new("扫尾", true);
+    let _ = app.append_items(&[
+        &PredefinedMenuItem::about(Some("关于扫尾"), None),
+        &PredefinedMenuItem::separator(),
+        &PredefinedMenuItem::hide(Some("隐藏扫尾")),
+        &PredefinedMenuItem::hide_others(Some("隐藏其他")),
+        &PredefinedMenuItem::separator(),
+        &PredefinedMenuItem::quit(Some("退出扫尾")),
+    ]);
+    let edit = Submenu::new("编辑", true);
+    let _ = edit.append_items(&[
+        &PredefinedMenuItem::copy(Some("复制")),
+        &PredefinedMenuItem::select_all(Some("全选")),
+    ]);
+    let window = Submenu::new("窗口", true);
+    let _ = window.append_items(&[
+        &PredefinedMenuItem::minimize(Some("最小化")),
+        &PredefinedMenuItem::close_window(Some("关闭窗口")),
+    ]);
+    let _ = menu.append_items(&[&app, &edit, &window]);
+    menu
+}
+
+struct Worker {
+    set: RuleSet,
+    report: Option<Report>,
+    archive: Option<PathBuf>,
+}
+
+impl Worker {
+    fn handle(&mut self, req: Request) -> Vec<Value> {
+        // 每次都重新取时间，窗口开很久也不会用旧时间判断。
+        let env = match Env::detect() {
+            Ok(e) => e,
+            Err(e) => return vec![error(e)],
+        };
+        match req {
+            Request::Scan => {
+                let report = scan::run(&env, &self.set);
+                let now = history::snapshot(&report);
+                let growth = history::growth(&history::load(&env), &now, &report);
+                let _ = history::append(&env, &now);
+                let out = vec![
+                    json!({"type": "report", "data": report, "growth": growth, "demo": is_demo()}),
+                    stash(&env),
+                ];
+                self.report = Some(report);
+                out
+            }
+            Request::Clean { ids, rescue } => {
+                let Some(report) = &mut self.report else {
+                    return vec![error("请先扫描".into())];
+                };
+                let sum = clean::run(&env, report, &ids, &Options { rescue });
+                let gone = |id: &str| {
+                    sum.lines
+                        .iter()
+                        .any(|l| l.id == id && matches!(l.outcome, Outcome::Deleted | Outcome::Quarantined))
+                };
+                report.items.retain(|i| !gone(&i.id));
+                report.disk_free = sum.free_after;
+                self.archive.clone_from(&sum.archive);
+                vec![
+                    json!({"type": "report", "data": report, "demo": is_demo()}),
+                    stash(&env),
+                    json!({"type": "cleaned", "data": sum}),
+                ]
+            }
+            Request::Stash => vec![stash(&env)],
+            Request::Restore { id } => match quarantine::restore(&env, &id) {
+                Ok(paths) => {
+                    let to = paths.first().map(|p| env.display(p)).unwrap_or_default();
+                    vec![stash(&env), notice(format!("已放回 {to}"))]
+                }
+                Err(e) => vec![stash(&env), error(e)],
+            },
+            Request::Purge { ids } => {
+                let mut errors = Vec::new();
+                for id in &ids {
+                    if let Err(e) = quarantine::purge(&env, id) {
+                        errors.push(e);
+                    }
+                }
+                let free = saowei_core::env::disk_space(&env.home).map_or(0, |d| d.0);
+                let last = match errors.first() {
+                    Some(e) => error(format!("{} 项没删掉：{e}", errors.len())),
+                    None => notice(format!("已彻底删除 {} 项", ids.len())),
+                };
+                vec![stash(&env), json!({"type": "disk", "free": free}), last]
+            }
+            Request::Reveal { id } => {
+                let path = if id == "archive" {
+                    self.archive.clone()
+                } else {
+                    self.report.as_ref().and_then(|r| r.items.iter().find(|i| i.id == id)).map(|i| i.path.clone())
+                };
+                if let Some(p) = path {
+                    let _ = Command::new("/usr/bin/open").arg("-R").arg(p).status();
+                }
+                vec![]
+            }
+        }
+    }
+}
+
+fn is_demo() -> bool {
+    std::env::var_os("SAOWEI_ROOT").is_some()
+}
+
+fn stash(env: &Env) -> Value {
+    let list: Vec<Value> = quarantine::list(env)
+        .into_iter()
+        .map(|e| {
+            let from = e.from.first().map(|p| env.display(p));
+            json!({"id": e.id, "name": e.name, "rule": e.rule, "at": e.at, "bytes": e.bytes, "from": from})
+        })
+        .collect();
+    json!({"type": "stash", "data": list})
+}
+
+fn error(text: String) -> Value {
+    json!({"type": "error", "text": text})
+}
+
+fn notice(text: String) -> Value {
+    json!({"type": "notice", "text": text})
+}
