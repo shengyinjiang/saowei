@@ -1813,7 +1813,7 @@ dependencies = [
 
 [[package]]
 name = "saowei-app"
-version = "26.1225.1"
+version = "26.1225.2"
 dependencies = [
  "muda",
  "pollster",
@@ -1827,7 +1827,7 @@ dependencies = [
 
 [[package]]
 name = "saowei-cli"
-version = "26.1225.1"
+version = "26.1225.2"
 dependencies = [
  "saowei-core",
  "serde_json",
@@ -1835,7 +1835,7 @@ dependencies = [
 
 [[package]]
 name = "saowei-core"
-version = "26.1225.1"
+version = "26.1225.2"
 dependencies = [
  "libc",
  "serde",

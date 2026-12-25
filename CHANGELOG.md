@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [26.1225.2] - 2026-12-25
+
 ### Added
 
 - Usage page: how much each agent takes in total, split into the app, its data, and what can be cleaned. Check an agent to clean its Safe items right there, and the numbers update afterwards.
