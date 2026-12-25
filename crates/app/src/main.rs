@@ -22,7 +22,7 @@ use tao::dpi::LogicalSize;
 use tao::event::{Event, WindowEvent};
 use tao::event_loop::{ControlFlow, EventLoopBuilder};
 use tao::platform::macos::WindowBuilderExtMacOS;
-use tao::window::WindowBuilder;
+use tao::window::{Theme, WindowBuilder};
 use wry::WebViewBuilder;
 
 #[derive(Debug, Deserialize)]
@@ -66,9 +66,21 @@ enum Request {
         dir: PathBuf,
     },
     /// 打开系统设置里的文件夹权限。
-    Privacy,
+    Privacy {
+        /// 要“完全磁盘访问权限”，不只是几个文件夹。
+        #[serde(default)]
+        all: bool,
+    },
     /// 每个 Agent 一共占多少。
     Usage,
+    /// 去 GitHub 看有没有新版。只有用户点了才会联网。
+    Update,
+    /// 打开下载页。
+    Download,
+    /// 外观：跟随系统、浅色、深色。
+    Look {
+        value: String,
+    },
     /// 装了哪些应用。
     Apps,
     /// 卸载。`ids` 是应用各部分的编号，只认最近一次列出来的。
@@ -99,23 +111,23 @@ fn main() {
     let (tx, rx) = mpsc::channel::<Request>();
     let work = tx.clone();
 
-    // 所有文件操作排队在一个线程里做，界面不会卡，也不会同时清理两次。
-    std::thread::spawn(move || {
-        let mut worker = Worker {
-            set: RuleSet::builtin(),
-            report: None,
-            archive: None,
-            apps: Vec::new(),
-        };
-        for req in rx {
-            let now = proxy.clone();
-            for reply in worker.handle(req, &mut |v| drop(now.send_event(v))) {
-                if proxy.send_event(reply).is_err() {
-                    return;
+    // 清理的事排队在一个线程里做，界面不会卡，也不会同时清理两次。
+    // 应用页另用一个线程，不用等扫描；两边要动文件时，靠 auto::lock 错开。
+    let (apps_tx, apps_rx) = mpsc::channel::<Request>();
+    for rx in [rx, apps_rx] {
+        let proxy = proxy.clone();
+        std::thread::spawn(move || {
+            let mut worker = Worker::new();
+            for req in rx {
+                let now = proxy.clone();
+                for reply in worker.handle(req, &mut |v| drop(now.send_event(v))) {
+                    if proxy.send_event(reply).is_err() {
+                        return;
+                    }
                 }
             }
-        }
-    });
+        });
+    }
 
     let menu = build_menu();
     menu.init_for_nsapp();
@@ -132,22 +144,37 @@ fn main() {
         .with_fullsize_content_view(true)
         .with_inner_size(LogicalSize::new(900.0, 640.0))
         .with_min_inner_size(LogicalSize::new(720.0, 520.0))
+        .with_theme(theme(&saowei_core::i18n::look()))
         .build(&events)
         .expect("窗口打不开");
 
     let webview = WebViewBuilder::new()
         .with_html(page())
         .with_initialization_script(format!(
-            "window.LANG = '{}'; window.LANG_CHOICE = '{}';",
+            "window.LANG = '{}'; window.LANG_CHOICE = '{}'; window.LOOK = '{}'; window.VERSION = '{}';",
             pick("zh", "en"),
             saowei_core::i18n::choice(),
+            saowei_core::i18n::look(),
+            env!("CARGO_PKG_VERSION"),
         ))
         .with_ipc_handler(move |msg| {
             match serde_json::from_str::<Request>(msg.body()) {
                 // 拖动窗口要马上响应，不排队。
                 Ok(Request::Drag) => drop(drag.send_event(json!({"type": "drag"}))),
                 Ok(Request::SaveAs { ids }) => drop(drag.send_event(json!({"type": "saveas", "ids": ids}))),
-                Ok(req) => drop(tx.send(req)),
+                // 网络可能很慢，不占着干活的线程。
+                Ok(Request::Update) => {
+                    let net = drag.clone();
+                    std::thread::spawn(move || net.send_event(check_update()));
+                }
+                Ok(req @ (Request::Apps | Request::Uninstall { .. })) => drop(apps_tx.send(req)),
+                Ok(req) => {
+                    // 编号可能是哪一边的，两边都找一下。
+                    if let Request::Reveal { id } = &req {
+                        let _ = apps_tx.send(Request::Reveal { id: id.clone() });
+                    }
+                    let _ = tx.send(req);
+                }
                 Err(_) => {}
             }
         })
@@ -194,8 +221,9 @@ fn main() {
                     }
                 });
             }
-            Event::UserEvent(e) if e["type"] == "menu" && e["id"] == VERSION => {
-                let _ = Command::new("/usr/bin/open").arg(RELEASES).spawn();
+            Event::UserEvent(e) if e["type"] == "menu" && e["id"] == UPDATE => {
+                let done = done.clone();
+                std::thread::spawn(move || done.send_event(check_update()));
             }
             Event::UserEvent(e) if e["type"] == "menu" && e["id"] == LICENSE => {
                 if let Err(e) = open_license() {
@@ -209,6 +237,9 @@ fn main() {
                 let _ = done.send_event(copy_skill());
             }
             Event::UserEvent(reply) => {
+                if reply["type"] == "look" {
+                    window.set_theme(theme(reply["value"].as_str().unwrap_or_default()));
+                }
                 let _ = webview.evaluate_script(&format!("saowei.receive({reply})"));
             }
             Event::WindowEvent {
@@ -222,12 +253,7 @@ fn main() {
 
 /// 测试用，只在演示数据下可用：从标准输入逐行读请求，逐行输出回应，不开窗口。
 fn stdio() {
-    let mut worker = Worker {
-        set: RuleSet::builtin(),
-        report: None,
-        archive: None,
-        apps: Vec::new(),
-    };
+    let mut worker = Worker::new();
     for line in std::io::stdin().lines().map_while(Result::ok) {
         let replies = match serde_json::from_str::<Request>(&line) {
             Ok(req) => worker.handle(req, &mut |_| {}),
@@ -264,7 +290,7 @@ fn about() -> AboutMetadata {
 
 const EXPORT: &str = "export-skill";
 const COPY: &str = "copy-skill";
-const VERSION: &str = "version";
+const UPDATE: &str = "update";
 const LICENSE: &str = "license";
 const RULES: &str = "rules";
 const RELEASES: &str = "https://github.com/shengyinjiang/saowei/releases";
@@ -274,13 +300,7 @@ fn build_menu() -> Menu {
     let app = Submenu::new(pick("扫尾", "Saowei"), true);
     let _ = app.append_items(&[
         &PredefinedMenuItem::about(Some(pick("关于扫尾", "About Saowei")), Some(about())),
-        // 点了打开下载页，可以看有没有新版。
-        &MenuItem::with_id(
-            VERSION,
-            format!("{} {}", pick("当前版本", "Version"), env!("CARGO_PKG_VERSION")),
-            true,
-            None,
-        ),
+        &MenuItem::with_id(UPDATE, pick("检查更新…", "Check for Updates…"), true, None),
         &MenuItem::with_id(LICENSE, pick("查看许可协议", "View License"), true, None),
         &MenuItem::with_id(RULES, pick("清理清单", "What Gets Cleaned"), true, None),
         &PredefinedMenuItem::separator(),
@@ -319,6 +339,15 @@ struct Worker {
 }
 
 impl Worker {
+    fn new() -> Self {
+        Self {
+            set: RuleSet::builtin(),
+            report: None,
+            archive: None,
+            apps: Vec::new(),
+        }
+    }
+
     /// `emit` 用来在做完之前先报进度。
     fn handle(&mut self, req: Request, emit: &mut dyn FnMut(Value)) -> Vec<Value> {
         // 每次都重新取时间，窗口开很久也不会用旧时间判断。
@@ -328,6 +357,14 @@ impl Worker {
         };
         match req {
             Request::Scan => {
+                // 先给上次的结果，不用干等。
+                if self.report.is_none() {
+                    ["report", "usage"]
+                        .iter()
+                        .filter_map(|n| recall(&env, n))
+                        .for_each(&mut *emit);
+                    emit(stash(&env, &self.set));
+                }
                 if let Ok(_lock) = auto::lock(&env) {
                     quarantine::purge_expired(&env);
                 }
@@ -335,10 +372,9 @@ impl Worker {
                 let now = history::snapshot(&report);
                 let growth = history::growth(&history::load(&env), &now, &report);
                 let _ = history::append(&env, &now);
-                let out = vec![
-                    json!({"type": "report", "data": report, "growth": growth, "icons": icons(&self.set), "demo": is_demo()}),
-                    stash(&env, &self.set),
-                ];
+                let msg = json!({"type": "report", "data": report, "growth": growth, "icons": icons(&self.set), "demo": is_demo()});
+                remember(&env, "report", &msg);
+                let out = vec![msg, stash(&env, &self.set)];
                 self.report = Some(report);
                 out
             }
@@ -382,6 +418,11 @@ impl Worker {
                 report.items.retain(|i| !gone(&i.id));
                 report.disk_free = sum.free_after;
                 self.archive.clone_from(&sum.archive);
+                // 下次打开时，清掉的不能又冒出来。
+                if let Some(mut old) = recall(&env, "report") {
+                    old["data"] = json!(report);
+                    remember(&env, "report", &old);
+                }
                 vec![
                     json!({"type": "report", "data": report, "demo": is_demo()}),
                     stash(&env, &self.set),
@@ -389,26 +430,56 @@ impl Worker {
                 ]
             }
             Request::Stash => vec![stash(&env, &self.set)],
+            Request::Update => vec![check_update()],
+            Request::Download => {
+                let _ = Command::new("/usr/bin/open").arg(format!("{RELEASES}/latest")).status();
+                vec![]
+            }
+            Request::Look { value } => match saowei_core::i18n::set_look(&value) {
+                Ok(()) => vec![json!({"type": "look", "value": value})],
+                Err(e) => vec![error(e)],
+            },
             Request::Lang { value } => match saowei_core::i18n::set_choice(&value) {
                 Ok(()) => vec![json!({"type": "lang", "lang": pick("zh", "en"), "choice": value})],
                 Err(e) => vec![error(e)],
             },
             Request::Drag => vec![],
-            Request::Privacy => {
+            Request::Privacy { all } => {
+                let pane = if all {
+                    "Privacy_AllFiles"
+                } else {
+                    "Privacy_FilesAndFolders"
+                };
                 let _ = Command::new("/usr/bin/open")
-                    .arg("x-apple.systempreferences:com.apple.preference.security?Privacy_FilesAndFolders")
+                    .arg(format!(
+                        "x-apple.systempreferences:com.apple.preference.security?{pane}"
+                    ))
                     .status();
                 vec![]
             }
             Request::Usage => match &self.report {
-                Some(r) => vec![json!({"type": "usage", "data": usage::measure(&env, &self.set, r)})],
+                Some(r) => {
+                    let msg = json!({"type": "usage", "data": usage::measure(&env, &self.set, r)});
+                    remember(&env, "usage", &msg);
+                    vec![msg]
+                }
                 None => vec![],
             },
             Request::Apps => {
+                if self.apps.is_empty() {
+                    ["appicons", "apps"]
+                        .iter()
+                        .filter_map(|n| recall(&env, n))
+                        .for_each(&mut *emit);
+                }
                 self.apps = apps::list(&env);
                 // 先把列表显示出来，图标随后补上。
-                emit(json!({"type": "apps", "data": self.apps}));
-                vec![json!({"type": "appicons", "data": app_icons(&self.apps)})]
+                let list = json!({"type": "apps", "data": self.apps});
+                remember(&env, "apps", &list);
+                emit(list);
+                let icons = json!({"type": "appicons", "data": app_icons(&self.apps)});
+                remember(&env, "appicons", &icons);
+                vec![icons]
             }
             Request::Uninstall { ids, now } => {
                 let _lock = match auto::lock(&env) {
@@ -427,8 +498,10 @@ impl Worker {
                     emit(json!({"type": "progress", "data": p}));
                 });
                 self.apps = apps::list(&env);
+                let list = json!({"type": "apps", "data": self.apps});
+                remember(&env, "apps", &list);
                 vec![
-                    json!({"type": "apps", "data": self.apps}),
+                    list,
                     stash(&env, &self.set),
                     json!({"type": "disk", "free": sum.free_after}),
                     json!({"type": "cleaned", "data": sum}),
@@ -750,6 +823,67 @@ fn is_demo() -> bool {
     std::env::var_os("SAOWEI_ROOT").is_some()
 }
 
+/// 问 GitHub 最新发布的是哪一版。只取版本号，不发送任何数据。
+fn check_update() -> Value {
+    let now = env!("CARGO_PKG_VERSION");
+    let out = Command::new("/usr/bin/curl")
+        .args([
+            "-fsS",
+            "--proto",
+            "=https",
+            "-m",
+            "15",
+            "https://api.github.com/repos/shengyinjiang/saowei/releases/latest",
+        ])
+        .output();
+    let latest = out
+        .ok()
+        .filter(|o| o.status.success())
+        .and_then(|o| serde_json::from_slice::<Value>(&o.stdout).ok())
+        .and_then(|v| Some(v["tag_name"].as_str()?.trim_start_matches('v').to_owned()))
+        .filter(|v| !numbers(v).is_empty());
+    match latest {
+        Some(v) => json!({"type": "update", "now": now, "latest": v, "newer": numbers(&v) > numbers(now)}),
+        None => json!({"type": "update", "now": now}),
+    }
+}
+
+/// 版本号拆成数字来比。不是纯数字的版本号当作没有。
+fn numbers(v: &str) -> Vec<u32> {
+    let all: Option<Vec<u32>> = v.split('.').map(|n| n.parse().ok()).collect();
+    all.unwrap_or_default()
+}
+
+/// 记住发给界面的结果，下次打开先显示它。只是为了快，记不成也没关系。
+fn remember(env: &Env, name: &str, msg: &Value) {
+    let dir = env.data_dir.join("上次结果");
+    let saved = json!({"version": env!("CARGO_PKG_VERSION"), "lang": pick("zh", "en"), "msg": msg});
+    let tmp = dir.join(format!("{name}.tmp"));
+    let _ = std::fs::create_dir_all(&dir)
+        .and_then(|()| std::fs::write(&tmp, saved.to_string()))
+        .and_then(|()| std::fs::rename(&tmp, dir.join(format!("{name}.json"))));
+}
+
+/// 上次的结果，标上 `old`。换了版本或语言的不用。
+fn recall(env: &Env, name: &str) -> Option<Value> {
+    let bytes = std::fs::read(env.data_dir.join("上次结果").join(format!("{name}.json"))).ok()?;
+    let mut saved: Value = serde_json::from_slice(&bytes).ok()?;
+    if saved["version"] != env!("CARGO_PKG_VERSION") || saved["lang"] != pick("zh", "en") {
+        return None;
+    }
+    let mut msg = saved["msg"].take();
+    msg.as_object_mut()?.insert("old".to_owned(), true.into());
+    Some(msg)
+}
+
+fn theme(look: &str) -> Option<Theme> {
+    match look {
+        "light" => Some(Theme::Light),
+        "dark" => Some(Theme::Dark),
+        _ => None,
+    }
+}
+
 fn stash(env: &Env, set: &RuleSet) -> Value {
     // 名称按规则编号查当前语言的；规则已经不在时，用当时记下的名称。
     let title = |rule: &str, saved: &str| set.rule(rule).map_or(saved, |r| r.title()).to_owned();
@@ -780,4 +914,18 @@ fn error(text: String) -> Value {
 
 fn notice(text: String) -> Value {
     json!({"type": "notice", "text": text})
+}
+
+#[cfg(test)]
+mod tests {
+    use super::numbers;
+
+    #[test]
+    fn newer_versions() {
+        assert!(numbers("26.1226.1") > numbers("26.1225.2"));
+        assert!(numbers("26.1225.10") > numbers("26.1225.9"));
+        assert!(numbers("27.101.1") > numbers("26.1231.3"));
+        assert!(numbers("26.1225.2") <= numbers("26.1225.2"));
+        assert!(numbers("<b>1</b>").is_empty() && numbers("").is_empty());
+    }
 }

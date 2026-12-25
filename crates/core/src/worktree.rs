@@ -49,13 +49,13 @@ pub fn git(dir: &Path, args: &[&str]) -> Result<String, String> {
 
 /// 项目里被 Git 忽略的目录。
 pub fn ignored(repo: &Path) -> Vec<PathBuf> {
+    // 不用 git status：它要把每个文件都核对一遍，慢十几倍。
     git(
         repo,
-        &["status", "--porcelain", "--ignored", "--untracked-files=normal"],
+        &["ls-files", "--others", "--ignored", "--exclude-standard", "--directory"],
     )
     .unwrap_or_default()
     .lines()
-    .filter_map(|l| l.strip_prefix("!! "))
     .map(|p| p.trim_matches('"'))
     .filter(|p| p.ends_with('/'))
     .map(|p| repo.join(p.trim_end_matches('/')))

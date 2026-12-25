@@ -1,5 +1,5 @@
 //! 卸载应用：找出装了哪些应用、各自留下了什么，勾选的移到暂存区。
-//! 只认应用编号（Bundle ID）和应用名完全一样的位置，不按相似的名字猜。
+//! 只认有确切依据的位置：应用和它自带组件的编号（Bundle ID）、应用名、"厂商/应用名"，不按相似的名字猜。
 
 use crate::clean::{Line, Outcome, Progress, Summary};
 use crate::env::{self, Env};
@@ -14,8 +14,6 @@ use std::fs;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::sync::Mutex;
-use std::sync::atomic::{AtomicUsize, Ordering};
 
 /// 记录和暂存区里用的编号。
 pub const RULE: &str = "app";
@@ -76,33 +74,21 @@ pub struct App {
 /// 装着的全部应用，量好大小。只读。
 pub fn list(env: &Env) -> Vec<App> {
     let mut all = find(env);
-    let jobs: Vec<Mutex<&mut App>> = all.iter_mut().map(Mutex::new).collect();
-    let next = AtomicUsize::new(0);
-    std::thread::scope(|s| {
-        for _ in 0..8 {
-            s.spawn(|| {
-                while let Some(job) = jobs.get(next.fetch_add(1, Ordering::Relaxed)) {
-                    let mut app = job.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-                    for p in &mut app.parts {
-                        let u = fsx::measure(&p.path);
-                        // 应用运行时，系统会给它做一份共享的副本，这时算出来几乎腾不出空间。
-                        // 卸载前一定要先退出，副本随之消失，所以应用本身按占用算。
-                        let bytes = if p.kind == Kind::App { u.bytes } else { u.reclaim };
-                        (p.bytes, p.files, p.partial) = (bytes, u.files, u.unreadable > 0);
-                    }
-                    app.bytes = app.parts.iter().map(|p| p.bytes).sum();
-                }
-            });
-        }
+    let sizes = fsx::together(&all, |app| {
+        app.parts.iter().map(|p| fsx::measure(&p.path)).collect::<Vec<_>>()
     });
-    drop(jobs);
-    // 名字用访达里显示的，比如 WeChat.app 显示成"微信"。
-    let (names, used) = (ask(&all, "kMDItemDisplayName"), ask(&all, "kMDItemLastUsedDate"));
-    for ((app, name), used) in all.iter_mut().zip(names).zip(used) {
-        app.used = used.and_then(|s| parse_date(&s)).or_else(|| settings_changed(app));
-        if let Some(name) = name {
-            name.trim_end_matches(".app").clone_into(&mut app.name);
+    for (app, sizes) in all.iter_mut().zip(sizes) {
+        for (p, u) in app.parts.iter_mut().zip(sizes) {
+            // 应用运行时，系统会给它做一份共享的副本，这时算出来几乎腾不出空间。
+            // 卸载前一定要先退出，副本随之消失，所以应用本身按占用算。
+            let bytes = if p.kind == Kind::App { u.bytes } else { u.reclaim };
+            (p.bytes, p.files, p.partial) = (bytes, u.files, u.unreadable > 0);
         }
+        app.bytes = app.parts.iter().map(|p| p.bytes).sum();
+    }
+    let paths: Vec<PathBuf> = all.iter().map(|a| a.path.clone()).collect();
+    for (app, used) in all.iter_mut().zip(ask(&paths, "kMDItemLastUsedDate")) {
+        app.used = used.and_then(|s| parse_date(&s)).or_else(|| settings_changed(app));
     }
     all
 }
@@ -121,15 +107,26 @@ fn find(env: &Env) -> Vec<App> {
         }
     }
     let me = std::env::current_exe().unwrap_or_default();
-    let mut all: Vec<App> = bundles
-        .into_iter()
-        .filter(|p| !me.starts_with(p))
-        .filter_map(|p| read(env, p))
-        .collect();
+    bundles.retain(|p| !me.starts_with(p));
+    let lib = Library::open(env);
+    // 名字用访达里显示的，比如 WeChat.app 显示成"微信"。
+    let shown = ask(&bundles, "kMDItemDisplayName");
+    let named: Vec<(&PathBuf, Option<String>)> = bundles.iter().zip(shown).collect();
+    let mut all: Vec<App> = fsx::together(&named, |(p, shown)| {
+        let shown = shown.as_deref().map(|s| s.trim_end_matches(".app"));
+        read(env, &lib, (*p).clone(), shown)
+    })
+    .into_iter()
+    .flatten()
+    .collect();
     // 同一个位置有两个应用认领，就谁都不算，免得卸一个伤了另一个。
+    // 一个应用的文件夹里装着另一个应用的，外面那个也不算。
     let mut claims: HashMap<PathBuf, usize> = HashMap::new();
     for part in all.iter().flat_map(|a| &a.parts) {
-        *claims.entry(key(&part.path)).or_default() += 1;
+        for (n, p) in key(&part.path).ancestors().enumerate() {
+            let c = claims.entry(p.to_owned()).or_default();
+            *c += if n == 0 { 1 } else { 2 };
+        }
     }
     for app in &mut all {
         app.parts.retain(|p| claims[&key(&p.path)] == 1);
@@ -137,7 +134,7 @@ fn find(env: &Env) -> Vec<App> {
     all
 }
 
-fn read(env: &Env, path: PathBuf) -> Option<App> {
+fn read(env: &Env, lib: &Library, path: PathBuf, shown: Option<&str>) -> Option<App> {
     let (bundle, title) = info(&path)?;
     // 苹果自己的应用不列；扫尾不卸载自己。
     if bundle.starts_with("com.apple.") || bundle == "app.saowei.mac" {
@@ -147,12 +144,20 @@ fn read(env: &Env, path: PathBuf) -> Option<App> {
     let id = scan::id_of(&path);
     let mut found = vec![(Kind::App, path.clone())];
     let mut seen: HashSet<PathBuf> = HashSet::from([key(&path)]);
-    for (kind, p) in leftovers(env, &bundle, &[name.as_str(), title.as_str()]) {
+    for (kind, p) in leftovers(
+        lib,
+        &path,
+        &bundle,
+        &[name.as_str(), title.as_str(), shown.unwrap_or(&name)],
+    ) {
         // 路径里有快捷链接的，或在保护名单里的，一开始就不列。
         if safety::movable(env, &p).is_ok() && seen.insert(key(&p)) {
             found.push((kind, p));
         }
     }
+    // 自己的一个文件夹在另一个里面时，只留外面的，不重复算。
+    let keys: Vec<PathBuf> = found.iter().map(|(_, p)| key(p)).collect();
+    found.retain(|(_, p)| !keys.iter().any(|k| *k != key(p) && key(p).starts_with(k)));
     found.sort_by_key(|(kind, _)| *kind);
     let parts = found
         .into_iter()
@@ -170,7 +175,7 @@ fn read(env: &Env, path: PathBuf) -> Option<App> {
     Some(App {
         admin: !mine(env, &path),
         id,
-        name,
+        name: shown.map_or(name, str::to_owned),
         bundle,
         path,
         parts,
@@ -179,45 +184,168 @@ fn read(env: &Env, path: PathBuf) -> Option<App> {
     })
 }
 
+/// 资源库里几个放应用数据的文件夹，各有哪些内容。只列一次，之后按名字查，不分大小写。
+struct Library(HashMap<&'static str, HashMap<String, PathBuf>>);
+
+const PLACES: &[(Kind, &str, &str)] = &[
+    (Kind::Data, "Application Support", ""),
+    (Kind::Data, "Containers", ""),
+    (Kind::Data, "Application Scripts", ""),
+    (Kind::Data, "WebKit", ""),
+    (Kind::Data, "Saved Application State", ".savedState"),
+    (Kind::Cache, "Caches", ""),
+    (Kind::Cache, "Caches", ".ShipIt"),
+    (Kind::Cache, "HTTPStorages", ""),
+    (Kind::Cache, "HTTPStorages", ".binarycookies"),
+    (Kind::Log, "Logs", ""),
+    (Kind::Settings, "Preferences", ".plist"),
+    (Kind::Startup, "LaunchAgents", ".plist"),
+];
+
+/// 按名字找的地方。
+const NAMED: &[(Kind, &str)] = &[
+    (Kind::Data, "Application Support"),
+    (Kind::Cache, "Caches"),
+    (Kind::Log, "Logs"),
+];
+
+/// 从编号和名字看不出来、逐个核对过的：应用编号，和它另外用的编号或文件夹。
+/// `/` 是下一层，末尾的 `*` 是版本号。
+const KNOWN: &[(&str, &[&str])] = &[
+    (
+        "5ZSL2CJU2T.com.dingtalk.mac",
+        &["com.alibaba.DingTalkMac", "DingTalkMac"],
+    ),
+    ("com.baidu.BaiduNetdisk-mac", &["baidunetdisk"]),
+    ("com.citrolabs.ego.lite", &["Citro Labs/ego lite"]),
+    ("com.jetbrains.intellij", &["JetBrains/IntelliJIdea*"]),
+    ("com.microsoft.VSCode", &["Code"]),
+    ("com.netease.uuremote", &["com.netease.uuremote.updater"]),
+    ("com.openai.codex", &["Codex"]),
+    (
+        "com.tencent.workbuddy.mac",
+        &["com.tencent.workbuddy.mac.BundleMigration"],
+    ),
+];
+
+impl Library {
+    fn open(env: &Env) -> Self {
+        let lib = env.home.join("Library");
+        Self(PLACES.iter().map(|(_, dir, _)| (*dir, index(&lib.join(dir)))).collect())
+    }
+
+    fn get(&self, dir: &str, name: &str) -> Option<&PathBuf> {
+        self.0.get(dir)?.get(&name.to_lowercase())
+    }
+
+    /// 名单里的写法：`厂商/名字`、`厂商/名字*`。
+    fn known(&self, dir: &str, spec: &str) -> Vec<PathBuf> {
+        let Some((folder, name)) = spec.split_once('/') else {
+            return self.get(dir, spec).cloned().into_iter().collect();
+        };
+        let inside = self.get(dir, folder).filter(|p| !is_link(p)).map(|p| index(p));
+        let name = name.to_lowercase();
+        let fits = |n: &str| match name.strip_suffix('*') {
+            Some(head) => n
+                .strip_prefix(head)
+                .is_some_and(|v| v.starts_with(|c: char| c.is_ascii_digit())),
+            None => n == name,
+        };
+        let mut all: Vec<PathBuf> = inside
+            .into_iter()
+            .flatten()
+            .filter(|(n, _)| fits(n))
+            .map(|(_, p)| p)
+            .collect();
+        all.sort();
+        all
+    }
+}
+
+fn index(dir: &Path) -> HashMap<String, PathBuf> {
+    let name = |p: &PathBuf| p.file_name().unwrap_or_default().to_string_lossy().to_lowercase();
+    children(dir).into_iter().map(|p| (name(&p), p)).collect()
+}
+
 /// 资源库里属于这个应用的位置。
-fn leftovers(env: &Env, bundle: &str, names: &[&str]) -> Vec<(Kind, PathBuf)> {
-    let lib = env.home.join("Library");
-    let mut out = Vec::new();
-    let mut add = |kind, p: PathBuf| {
-        if fs::symlink_metadata(&p).is_ok() {
-            out.push((kind, p));
-        }
-    };
-    let names = names.iter().filter(|n| own_name(n));
+fn leftovers(lib: &Library, app: &Path, bundle: &str, names: &[&str]) -> Vec<(Kind, PathBuf)> {
+    let known = KNOWN
+        .iter()
+        .find(|(id, _)| *id == bundle)
+        .map_or(&[][..], |(_, more)| *more);
+    let mut ids: Vec<String> = Vec::new();
     if own_bundle(bundle) {
-        for (kind, dir, tail) in [
-            (Kind::Data, "Application Support", ""),
-            (Kind::Data, "Containers", ""),
-            (Kind::Data, "Application Scripts", ""),
-            (Kind::Data, "WebKit", ""),
-            (Kind::Data, "Saved Application State", ".savedState"),
-            (Kind::Cache, "Caches", ""),
-            (Kind::Cache, "Caches", ".ShipIt"),
-            (Kind::Cache, "HTTPStorages", ""),
-            (Kind::Cache, "HTTPStorages", ".binarycookies"),
-            (Kind::Log, "Logs", ""),
-            (Kind::Settings, "Preferences", ".plist"),
-            (Kind::Startup, "LaunchAgents", ".plist"),
-        ] {
-            add(kind, lib.join(dir).join(format!("{bundle}{tail}")));
+        ids.push(bundle.to_owned());
+        ids.extend(inner_ids(app, bundle));
+    }
+    ids.extend(known.iter().filter(|k| own_bundle(k)).map(|k| (*k).to_owned()));
+    let mut out = Vec::new();
+    for id in &ids {
+        for (kind, dir, tail) in PLACES {
+            out.extend(lib.get(dir, &format!("{id}{tail}")).map(|p| (*kind, p.clone())));
         }
     }
-    for name in names {
-        add(Kind::Data, lib.join("Application Support").join(name));
-        add(Kind::Cache, lib.join("Caches").join(name));
-        add(Kind::Log, lib.join("Logs").join(name));
+    // 编号的最后一段常常就是文件夹名，但只在厂商自己的文件夹里才认。
+    let mut parts = bundle.rsplit('.');
+    let (last, vendor) = (parts.next().unwrap_or_default(), parts.next().unwrap_or_default());
+    let vendor = Some(vendor).filter(|v| own_bundle(bundle) && bundle.split('.').count() >= 3 && v.len() >= 3);
+    for (kind, dir) in NAMED {
+        out.extend(known.iter().flat_map(|k| lib.known(dir, k)).map(|p| (*kind, p)));
+        let sure = || names.iter().filter(|n| own_name(n));
+        out.extend(sure().filter_map(|n| lib.get(dir, n)).map(|p| (*kind, p.clone())));
+        // 自动更新下载的安装包。
+        let updater = sure().map(|n| format!("{n}-updater"));
+        out.extend(updater.flat_map(|n| {
+            let deep = lib.known(dir, &format!("Caches/{n}"));
+            deep.into_iter()
+                .chain(lib.get(dir, &n).cloned())
+                .map(|p| (Kind::Cache, p))
+        }));
+        let Some(folder) = vendor.and_then(|v| lib.get(dir, v)).filter(|p| !is_link(p)) else {
+            continue;
+        };
+        let inside = index(folder);
+        let same = names.iter().copied().chain([last]).filter(|n| n.chars().count() >= 3);
+        out.extend(
+            same.filter_map(|n| inside.get(&n.to_lowercase()))
+                .map(|p| (*kind, p.clone())),
+        );
     }
     out
 }
 
+/// 应用里自带的小组件（共享扩展、后台程序等）的编号。它们的数据也是这个应用的。
+/// 只认和应用同一家、同一组的编号，别家的通用组件不算。
+fn inner_ids(app: &Path, bundle: &str) -> Vec<String> {
+    let group = bundle
+        .rsplit_once('.')
+        .map(|(g, _)| g)
+        .filter(|g| g.split('.').count() >= 3);
+    [
+        "PlugIns",
+        "Extensions",
+        "XPCServices",
+        "Library/LoginItems",
+        "Frameworks",
+        "MacOS",
+    ]
+    .iter()
+    .flat_map(|d| children(&app.join("Contents").join(d)))
+    .filter(|p| p.extension().is_some_and(|e| e == "app" || e == "appex" || e == "xpc") && !is_link(p))
+    .filter_map(|p| info(&p))
+    .map(|(id, _)| id)
+    .filter(|id| {
+        let under = |g: &str| id.strip_prefix(g).is_some_and(|rest| rest.starts_with('.'));
+        own_bundle(id) && (under(bundle) || group.is_some_and(under))
+    })
+    .collect()
+}
+
 /// 编号要像 `com.example.App`，不能带会跳到别处的字符。
+/// `com.github.Electron` 是没改编号的软件共用的，不能算给某一个应用。
 fn own_bundle(b: &str) -> bool {
-    b.split('.').count() >= 2
+    !b.eq_ignore_ascii_case("com.github.Electron")
+        && b.split('.').count() >= 2
         && b.split('.').all(|s| !s.is_empty())
         && b.chars()
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_'))
@@ -413,13 +541,13 @@ fn take(env: &Env, app: &App, parts: &[&Part], now: bool) -> Result<Outcome, Str
 }
 
 /// 问系统的索引，一个应用一个答案。数目对不上就分不清谁是谁，全部不用。
-fn ask(apps: &[App], what: &str) -> Vec<Option<String>> {
+fn ask(apps: &[PathBuf], what: &str) -> Vec<Option<String>> {
     if apps.is_empty() {
         return Vec::new();
     }
     let out = Command::new("/usr/bin/mdls")
         .args(["-raw", "-name", what])
-        .args(apps.iter().map(|a| &a.path))
+        .args(apps)
         .output();
     let text = out.map_or_else(|_| String::new(), |o| String::from_utf8_lossy(&o.stdout).into_owned());
     let all: Vec<&str> = text.trim_end_matches('\0').split('\0').collect();

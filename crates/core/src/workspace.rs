@@ -12,8 +12,6 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs;
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
-use std::sync::atomic::{AtomicUsize, Ordering};
 
 /// 没进 Git 的目录，达到这个大小才提示。
 const BIG: u64 = 50 << 20;
@@ -38,6 +36,8 @@ pub struct Leftover {
     pub project: PathBuf,
     /// 所在项目最近一次改动。项目还在用，里面的东西就不算废弃。
     pub project_newest: i64,
+    /// 大小已经量过了，后面不用再量一遍。
+    pub usage: Usage,
 }
 
 /// 各 Agent 记录里的位置，原样列出，不管现在还在不在。
@@ -146,31 +146,26 @@ pub fn scan(env: &Env, set: &RuleSet, auto: &[(PathBuf, String)]) -> (Vec<Worksp
     units.retain(|p, _| !auto_real.iter().any(|(a, _)| p.starts_with(a) || a.starts_with(p)));
     let roots: Vec<PathBuf> = units.keys().cloned().collect();
     let jobs: Vec<(&PathBuf, &BTreeSet<String>)> = units.iter().collect();
-    let next = AtomicUsize::new(0);
-    let out = Mutex::new((Vec::new(), Vec::new()));
-    std::thread::scope(|s| {
-        for _ in 0..4 {
-            s.spawn(|| {
-                while let Some((root, agents)) = jobs.get(next.fetch_add(1, Ordering::Relaxed)) {
-                    let nested: Vec<&PathBuf> = roots.iter().filter(|r| *r != *root && r.starts_with(root)).collect();
-                    let (usage, left) = inspect(set, root, &nested);
-                    let ws = Workspace {
-                        path: (*root).clone(),
-                        shown: env.display(root),
-                        agents: agents.iter().cloned().collect(),
-                        bytes: usage.bytes + left.iter().map(|(_, b)| b).sum::<u64>(),
-                        newest: usage.newest.min(env.now),
-                        git: root.join(".git").exists(),
-                        auto: false,
-                    };
-                    let mut o = out.lock().unwrap();
-                    o.0.push(ws);
-                    o.1.extend(left.into_iter().map(|(l, _)| l));
-                }
-            });
-        }
+    let done = fsx::together(&jobs, |(root, agents)| {
+        let nested: Vec<&PathBuf> = roots.iter().filter(|r| *r != *root && r.starts_with(root)).collect();
+        let (usage, left) = inspect(set, root, &nested);
+        let ws = Workspace {
+            path: (*root).clone(),
+            shown: env.display(root),
+            agents: agents.iter().cloned().collect(),
+            bytes: usage.bytes + left.iter().map(|(_, b)| b).sum::<u64>(),
+            newest: usage.newest.min(env.now),
+            git: root.join(".git").exists(),
+            auto: false,
+        };
+        (ws, left)
     });
-    let (mut list, left) = out.into_inner().unwrap();
+    let mut list = Vec::new();
+    let mut left = Vec::new();
+    for (ws, some) in done {
+        list.push(ws);
+        left.extend(some.into_iter().map(|(l, _)| l));
+    }
     for (path, agent) in auto_real {
         let u = fsx::measure(&path);
         list.push(Workspace {
@@ -199,31 +194,33 @@ fn inspect(set: &RuleSet, root: &Path, nested: &[&PathBuf]) -> (Usage, Vec<(Left
     let untracked = set.rules.iter().position(|r| r.kind == Kind::Untracked);
     let mut own = Usage::default();
     let mut newest: HashMap<PathBuf, i64> = HashMap::new();
-    let mut found: Vec<(usize, PathBuf, PathBuf)> = Vec::new();
+    let mut found: Vec<(usize, PathBuf, PathBuf, Option<Usage>)> = Vec::new();
     // （目录，它所在的项目）
     let mut stack = vec![(root.to_path_buf(), root.to_path_buf())];
     let mut repos = Vec::new();
     while let Some((dir, mut project)) = stack.pop() {
-        if dir.join(".git").is_dir() {
-            project.clone_from(&dir);
-            repos.push(dir.clone());
-        }
-        let Ok(list) = fs::read_dir(&dir) else {
+        let Ok((list, _)) = fsx::list(&dir) else {
             // 读不了就不知道里面有没有新改动，按"还在用"处理。
             newest.insert(project.clone(), STILL_IN_USE);
             continue;
         };
-        for e in list.flatten() {
-            let (path, name) = (e.path(), e.file_name().to_string_lossy().into_owned());
-            let Ok(m) = fs::symlink_metadata(&path) else { continue };
-            if m.is_dir() {
+        match list.iter().find(|e| e.name == ".git") {
+            Some(e) if e.dir => {
+                project.clone_from(&dir);
+                repos.push(dir.clone());
+            }
+            Some(e) if !e.special && dir != root => {
+                // 工作树或子模块：不在这里找产物，但里面的改动说明主项目还在用。
+                touch(&mut newest, &project, last_change(&dir));
+                continue;
+            }
+            _ => {}
+        }
+        for e in list {
+            let (path, name) = (dir.join(&e.name), e.name.to_string_lossy().into_owned());
+            if e.dir {
                 if nested.contains(&&path) {
                     continue; // 另一个工作目录，它自己单独算
-                }
-                if path.join(".git").is_file() {
-                    // 工作树或子模块：不在这里找产物，但里面的改动说明主项目还在用。
-                    touch(&mut newest, &project, last_change(&path));
-                    continue;
                 }
                 if name == ".git" {
                     own.bytes += fsx::measure(&path).bytes;
@@ -231,57 +228,65 @@ fn inspect(set: &RuleSet, root: &Path, nested: &[&PathBuf]) -> (Usage, Vec<(Left
                 }
                 if let Some(&rule) = names.get(name.as_str())
                     && looks_generated(&dir, &path, &name)
+                    && !path.join(".git").is_file()
                 {
-                    found.push((rule, path, project.clone()));
+                    found.push((rule, path, project.clone(), None));
                     continue;
                 }
                 stack.push((path, project.clone()));
             } else {
-                use std::os::unix::fs::MetadataExt;
                 own.files += 1;
-                own.bytes += m.blocks() * 512;
+                own.bytes += e.bytes;
                 if name != ".DS_Store" {
                     // 只看内容改动时间，避免索引、备份软件碰一下就算"还在用"。
                     let t = newest.entry(project.clone()).or_insert(0);
-                    *t = (*t).max(m.mtime());
+                    *t = (*t).max(e.mtime);
                 }
             }
         }
     }
     // 放在别处的工作树（不在项目目录里）也一样算。
-    for repo in &repos {
-        for wt in worktree::list(repo) {
-            touch(&mut newest, repo, last_change(&wt));
+    let elsewhere = fsx::together(&repos, |repo| {
+        let all = worktree::list(repo);
+        all.iter().map(|wt| last_change(wt)).max()
+    });
+    for (repo, at) in repos.iter().zip(elsewhere) {
+        if let Some(at) = at {
+            touch(&mut newest, repo, at);
         }
     }
     own.newest = newest.values().copied().max().unwrap_or(0);
 
     if let Some(rule) = untracked {
-        for repo in &repos {
-            for path in worktree::ignored(repo) {
+        let ignored = fsx::together(&repos, |repo| worktree::ignored(repo));
+        for (repo, paths) in repos.iter().zip(ignored) {
+            for path in paths {
                 let covered = found
                     .iter()
-                    .any(|(_, p, _)| p.starts_with(&path) || path.starts_with(p));
-                let foreign = nested.iter().any(|n| n.starts_with(&path)) || has_repo(&path);
-                if !covered && !foreign && path.is_dir() && fsx::measure(&path).bytes >= BIG {
-                    found.push((rule, path, repo.clone()));
+                    .any(|(_, p, ..)| p.starts_with(&path) || path.starts_with(p));
+                let foreign = nested.iter().any(|n| n.starts_with(&path));
+                if covered || foreign || !path.is_dir() {
+                    continue;
+                }
+                let usage = fsx::measure(&path);
+                if usage.bytes >= BIG && !has_repo(&path) {
+                    found.push((rule, path, repo.clone(), Some(usage)));
                 }
             }
         }
     }
+    let known = fsx::together(&found, |(_, path, _, usage)| {
+        (usage.unwrap_or_else(|| fsx::measure(path)), tracked(path))
+    });
     let mut left = Vec::new();
-    for (rule, path, project) in found {
+    for ((rule, path, project, _), (usage, is_tracked)) in found.into_iter().zip(known) {
         // 里面有进了 Git 的文件，说明是项目的一部分。
-        if tracked(&path) {
-            own.bytes += fsx::measure(&path).bytes;
+        if is_tracked {
+            own.bytes += usage.bytes;
             continue;
         }
         // 没进 Git 的大目录前面已经算在项目里了，不重复加。
-        let bytes = if Some(rule) == untracked {
-            0
-        } else {
-            fsx::measure(&path).bytes
-        };
+        let bytes = if Some(rule) == untracked { 0 } else { usage.bytes };
         let project_newest = newest.get(&project).copied().unwrap_or(0);
         left.push((
             Leftover {
@@ -289,6 +294,7 @@ fn inspect(set: &RuleSet, root: &Path, nested: &[&PathBuf]) -> (Usage, Vec<(Left
                 path,
                 project,
                 project_newest,
+                usage,
             },
             bytes,
         ));
@@ -311,24 +317,20 @@ fn touch(newest: &mut HashMap<PathBuf, i64>, project: &Path, at: i64) {
 
 /// 目录里源文件最近一次改动，不看依赖和编译缓存。
 fn last_change(root: &Path) -> i64 {
-    use std::os::unix::fs::MetadataExt;
     let mut newest = 0;
     let mut stack = vec![root.to_path_buf()];
     while let Some(dir) = stack.pop() {
-        let Ok(list) = fs::read_dir(&dir) else {
+        let Ok((list, _)) = fsx::list(&dir) else {
             return STILL_IN_USE;
         };
-        for e in list.flatten() {
-            let name = e.file_name().to_string_lossy().into_owned();
-            let Ok(m) = fs::symlink_metadata(e.path()) else {
-                continue;
-            };
-            if m.is_dir() {
-                if name != ".git" && !worktree::REBUILDABLE.contains(&name.as_str()) {
-                    stack.push(e.path());
+        for e in list {
+            let name = e.name.to_string_lossy();
+            if e.dir {
+                if name != ".git" && !worktree::REBUILDABLE.contains(&name.as_ref()) {
+                    stack.push(dir.join(&e.name));
                 }
             } else if name != ".DS_Store" && name != ".git" {
-                newest = newest.max(m.mtime());
+                newest = newest.max(e.mtime);
             }
         }
     }
@@ -383,7 +385,7 @@ pub fn tracked(path: &Path) -> bool {
 
 fn has_repo(path: &Path) -> bool {
     let mut yes = false;
-    fsx::walk(path, &mut |p, _| yes |= p.file_name().is_some_and(|n| n == ".git"));
+    fsx::each(path, &mut |e| yes |= e.name == ".git");
     yes
 }
 

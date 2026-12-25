@@ -4,6 +4,7 @@ const send = (m) => window.ipc.postMessage(JSON.stringify(m));
 /* ── 语言：简体中文和英文，由程序按系统语言定好 ── */
 let EN = window.LANG === 'en';
 let CHOICE = window.LANG_CHOICE || 'system';
+let LOOK = window.LOOK || 'system';
 const L = (zh, en) => (EN ? en : zh);
 const nameOf = (x) => (EN ? x.name_en : x.name);
 function applyLang() {
@@ -44,7 +45,7 @@ const LEVEL = {
   get confirm() { return L('要你看', 'Review'); },
   get keep() { return L('只提示', 'Listed only'); },
 };
-const state = { report: null, growth: null, icons: {}, stash: [], log: [], auto: { on: false, allowed: false }, picked: new Set(), chosen: new Set(), apps: null, listed: new Map(), busy: true, view: 'home' };
+const state = { report: null, growth: null, icons: {}, stash: [], log: [], auto: { on: false, allowed: false }, picked: new Set(), chosen: new Set(), apps: null, listed: new Map(), busy: true, stale: false, view: 'home' };
 
 const describe = (r) => (EN ? `${r.why_en}${r.level === 'keep' ? ' ' : ' After cleaning: '}${r.effect_en}` : `${r.why}${r.level === 'keep' ? '' : '清掉后：'}${r.effect}`);
 const idle = (i) => i.status.kind === 'ready' || i.status.kind === 'has_outcome';
@@ -64,6 +65,7 @@ window.saowei = {
   receive(m) {
     if (m.type === 'report') {
       const fresh = m.growth !== undefined;
+      const before = state.report?.items || [];
       // 原来是闲置的，后来变成在用：不能带着勾，要用户重新选。
       const chosen = new Set((state.report?.items || []).filter(active).map((i) => i.id));
       const were = new Set((state.report?.items || []).filter((i) => i.status.kind === 'kept').map((i) => i.id));
@@ -73,8 +75,12 @@ window.saowei = {
       if (m.icons) Object.assign(state.icons, m.icons);
       if (fresh) {
         state.growth = m.growth;
-        state.count = true;
-        state.picked = new Set(m.data.items.filter((i) => i.preselect).map((i) => i.id));
+        // 先看到的是上次的结果时，数字不再滚一遍，勾选也保留。
+        const seen = state.stale ? new Set(before.map((i) => i.id)) : new Set();
+        const kept = state.picked;
+        state.count = !state.stale;
+        state.picked = new Set(m.data.items.filter((i) => (seen.has(i.id) ? kept.has(i.id) : i.preselect)).map((i) => i.id));
+        state.stale = !!m.old;
       }
       // 取消“以后别清”的，恢复成默认的勾选。
       m.data.items.filter((i) => were.has(i.id) && i.preselect).forEach((i) => state.picked.add(i.id));
@@ -83,7 +89,7 @@ window.saowei = {
       state.busy = false;
       render();
       // 扫描完、清理完，占用跟着重新量。
-      if (section() === 'agent') send({ cmd: 'usage' });
+      if (section() === 'agent' && !m.old) send({ cmd: 'usage' });
     } else if (m.type === 'stash') {
       state.stash = m.data;
       state.log = m.log;
@@ -96,6 +102,13 @@ window.saowei = {
       applyLang();
       // 不能清的原因是内核按当时的语言写的，换语言后重新扫一遍。
       scan();
+    } else if (m.type === 'update') {
+      state.checking = false;
+      if (state.view === 'settings') render();
+      showUpdate(m);
+    } else if (m.type === 'look') {
+      LOOK = m.value;
+      render();
     } else if (m.type === 'toast') {
       toast(m.text);
     } else if (m.type === 'usage') {
@@ -136,8 +149,9 @@ function toast(text) {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => $('toast').classList.remove('on'), 4500);
 }
+/** 已经有内容时照常显示，在后台更新；更新完才能清理，免得按旧的结果清错。 */
 function scan() {
-  state.busy = true;
+  if (state.report) state.stale = true; else state.busy = true;
   render();
   send({ cmd: 'scan' });
 }
@@ -215,7 +229,7 @@ function render() {
   const at = $('main').dataset.view === state.view ? $('main').scrollTop : 0;
   renderSide();
   const v = state.view;
-  const page = v === 'settings' ? settingsPage() : !state.report || state.busy ? waiting() : v === 'home' ? home() : v === 'stash' ? stashPage() : v === 'rules' ? rulesPage() : v === 'agent' ? agentsPage() : v === 'apps' ? appsPage() : agentPage(v);
+  const page = v === 'settings' ? settingsPage() : v === 'apps' ? appsPage() : !state.report || state.busy ? waiting() : v === 'home' ? home() : v === 'stash' ? stashPage() : v === 'rules' ? rulesPage() : v === 'agent' ? agentsPage() : agentPage(v);
   $('main').replaceChildren(page);
   $('main').dataset.view = v;
   $('main').scrollTop = at;
@@ -246,6 +260,9 @@ const back = () => button('chevron-left', L('返回', 'Back'), () => go('agent')
 function waiting() {
   return el('div', { className: 'empty', role: 'status', 'aria-label': L('正在扫描', 'Scanning') }, el('div', { className: 'wait' }, el('i')));
 }
+
+/** 正在更新，转着的图标。 */
+const spinner = () => { const g = glyph('refresh-cw'); g.classList.add('spin'); return g; };
 
 /* ── 概览：一个数字，一个按钮 ── */
 function home() {
@@ -282,9 +299,9 @@ function home() {
     state.demo ? el('p', { className: 'soft' }, L('演示数据', 'Demo data')) : null,
     big,
     el('button', {
-      className: 'round', disabled: !list.length, onclick: confirmClean, 'aria-label': L(`清理 ${total}`, `Clean ${total}`),
+      className: 'round', disabled: !list.length || state.stale, onclick: confirmClean, 'aria-label': L(`清理 ${total}`, `Clean ${total}`),
       'data-tip': L(`清理 ${total}`, `Clean ${total}`),
-    }, glyph('brush-cleaning')),
+    }, state.stale ? spinner() : glyph('brush-cleaning')),
     el('div', { className: 'meter', tabIndex: 0, 'data-tip': `${L(`磁盘可用 ${size(r.disk_free)}`, `${size(r.disk_free)} free`)}\n${L(`共 ${size(r.disk_total)}`, `of ${size(r.disk_total)}`)}` }, bar(Math.max(0, used - safe)), bar(safe)),
     el('div', { className: 'chips' }, ...chips),
     el('div', { className: 'tools' }, button('refresh-cw', L('重新扫描', 'Scan again'), scan)));
@@ -326,17 +343,30 @@ function doneMark() {
   }
   return svg;
 }
+function showUpdate(m) {
+  if (!m.latest) return toast(L('没连上 GitHub，过一会儿再试', 'Couldn\'t reach GitHub. Try again later'));
+  if (!m.newer) return toast(L(`已是最新版 ${m.now}`, `${m.now} is the latest version`));
+  if ($('dialog').open) return toast(L(`有新版 ${m.latest}`, `Version ${m.latest} is available`));
+  return dialog(el('h2', {}, L(`有新版 ${m.latest}`, `Version ${m.latest} is available`)),
+    el('p', { className: 'soft' }, L(`现在是 ${m.now}`, `You have ${m.now}`)),
+    el('div', { className: 'buttons' }, el('button', { className: 'plain', onclick: close }, L('以后再说', 'Not now')),
+      el('button', { className: 'main', onclick: () => { close(); send({ cmd: 'download' }); } }, L('去下载', 'Download'))));
+}
 /** 设置。语言的三个选项用各自的语言写，不管现在是什么语言都认得出。 */
 function settingsPage() {
   const { on, allowed } = state.auto;
   const daily = L('每天自动清理', 'Daily cleaning');
   const lang = (value, text) => el('button', { 'aria-pressed': String(CHOICE === value), onclick: () => { if (CHOICE !== value) send({ cmd: 'lang', value }); } }, text);
+  const look = (value, text) => el('button', { 'aria-pressed': String(LOOK === value), onclick: () => { if (LOOK !== value) send({ cmd: 'look', value }); } }, text);
   const row = (name, title, note, control) => el('div', { className: 'set' }, glyph(name), el('span', {}, title), el('span', { className: 'soft' }, note), control);
   return el('div', {},
     el('div', { className: 'head' }, glyph('gear-six'), el('h1', {}, L('设置', 'Settings'))),
     row('translate', EN ? 'Language 语言' : '语言 Language', '', el('span', { className: 'segments' }, lang('system', L('跟随系统', 'Follow macOS')), lang('zh', '简体中文'), lang('en', 'English'))),
+    row('sun', L('外观', 'Appearance'), '', el('span', { className: 'segments' }, look('system', L('跟随系统', 'Follow macOS')), look('light', L('浅色', 'Light')), look('dark', L('深色', 'Dark')))),
     row('timer', daily, on || allowed ? '12:30' : L('先手动清理一次', 'Clean once by hand first'),
-      el('button', { className: 'switch', role: 'switch', 'aria-checked': String(on), 'aria-label': daily, disabled: !allowed && !on, onclick: () => send({ cmd: 'auto', on: !on }) })));
+      el('button', { className: 'switch', role: 'switch', 'aria-checked': String(on), 'aria-label': daily, disabled: !allowed && !on, onclick: () => send({ cmd: 'auto', on: !on }) })),
+    row('download', L('版本', 'Version'), window.VERSION || '',
+      el('button', { className: 'plain', disabled: !!state.checking, onclick: () => { state.checking = true; render(); send({ cmd: 'update' }); } }, state.checking ? L('正在检查…', 'Checking…') : L('检查更新', 'Check for updates'))));
 }
 /* ── 一个 Agent、工作目录：都是一张列表。打勾就是清理，点一行就是展开看里面 ── */
 function agentPage(id) {
@@ -525,18 +555,20 @@ function pickedHere() {
 }
 function renderFoot() {
   const apps = state.view === 'apps';
-  const list = !state.report || state.busy || ['home', 'stash', 'rules', 'settings'].includes(state.view) ? [] : apps ? chosenParts() : pickedHere();
+  const list = apps ? chosenParts() : !state.report || state.busy || ['home', 'stash', 'rules', 'settings'].includes(state.view) ? [] : pickedHere();
   $('clean').hidden = !list.length;
+  $('clean').disabled = !apps && state.stale;
   if (!list.length) return;
   if (apps) {
     const text = size(sum(list, bytes));
-    $('clean').replaceChildren(glyph('trash-2'), text);
+    const whole = list.some((p) => p.kind === 'app');
+    $('clean').replaceChildren(glyph(whole ? 'trash-2' : 'brush-cleaning'), `${whole ? L('卸载', 'Uninstall') : L('清数据', 'Clear data')} ${text}`);
     $('clean').dataset.tip = uninstallTitle();
     $('clean').setAttribute('aria-label', `${uninstallTitle()} ${text}`);
     return;
   }
   const total = size(sum(list, free));
-  $('clean').replaceChildren(glyph('brush-cleaning'), total);
+  $('clean').replaceChildren(state.stale ? spinner() : glyph('brush-cleaning'), total);
   $('clean').dataset.tip = L(`清理 ${items(list.length)}`, `Clean ${items(list.length)}`);
   $('clean').setAttribute('aria-label', L(`清理勾选的 ${items(list.length)}，共 ${total}`, `Clean the ${items(list.length)} you checked, ${total}`));
 }
@@ -740,7 +772,7 @@ const chosenParts = () => (state.apps || []).flatMap(chosenOf);
 /** 上次用是多久以前。 */
 function ago(ts) {
   if (!ts) return '';
-  const d = Math.floor((state.report.taken_at - ts) / 86400);
+  const d = Math.floor(((state.report?.taken_at ?? Date.now() / 1000) - ts) / 86400);
   if (d < 1) return L('今天', 'today');
   if (d < 60) return L(`${d} 天`, `${d}d`);
   return d < 365 ? L(`${Math.floor(d / 30)} 个月`, `${Math.floor(d / 30)}mo`) : L(`${Math.floor(d / 365)} 年`, `${Math.floor(d / 365)}y`);
@@ -754,10 +786,23 @@ function partCheck(list, label) {
 function appsPage() {
   if (!state.apps) return waiting();
   if (!state.apps.length) return nothing('squares-four', L('没有找到应用', 'No apps found'));
+  const hidden = state.apps.filter((a) => a.parts.some(sealed));
   const list = [...state.apps].sort(inOrder(() => 0, bytes, (a) => a.used || 0));
   return el('div', {},
-    el('div', { className: 'head' }, glyph('squares-four'), el('h1', {}, L('应用', 'Apps')), el('span', { className: 'gap' }), figure(L('一共', 'Total'), sum(list, bytes))),
+    el('div', { className: 'head' }, glyph('squares-four'), el('h1', {}, L('应用', 'Apps')), el('span', { className: 'gap' }),
+      hidden.length ? el('button', { className: 'chip warn', 'data-tip': L('没有权限', 'No permission'), onclick: () => showSealed(hidden) }, glyph('lock'), L(`${hidden.length} 个没读全`, `${hidden.length} not fully read`)) : null,
+      figure(L('一共', 'Total'), sum(list, bytes))),
     el('div', { className: 'hint' }, el('span', { className: 'gap' }), sorter()), ...list.map(appRow));
+}
+/** 系统看管的数据，没有“完全磁盘访问权限”就读不到。 */
+const sealed = (p) => p.partial && p.shown.startsWith('~/Library/Containers/');
+function showSealed(list) {
+  dialog(el('h2', {}, L(`有 ${list.length} 个应用的数据没有权限读`, `No permission to read the data of ${list.length === 1 ? '1 app' : `${list.length} apps`}`)),
+    el('ul', { className: 'places' }, ...list.slice(0, 8).map((a) => el('li', {}, state.icons[a.id] ? el('img', { className: 'app', src: state.icons[a.id], alt: '' }) : glyph('squares-four'), el('span', {}, a.name)))),
+    list.length > 8 ? el('p', { className: 'soft' }, L(`还有 ${list.length - 8} 个`, `${list.length - 8} more`)) : null,
+    el('p', { className: 'soft' }, L('在系统设置里给扫尾打开“完全磁盘访问权限”，再重新打开扫尾。', 'Give Saowei Full Disk Access in System Settings, then reopen it.')),
+    el('div', { className: 'buttons' }, el('button', { className: 'plain', onclick: close }, L('以后再说', 'Not now')),
+      el('button', { className: 'main', onclick: () => { close(); send({ cmd: 'privacy', all: true }); } }, L('打开系统设置', 'Open System Settings'))));
 }
 function appRow(a) {
   const key = `app-${a.id}`;
