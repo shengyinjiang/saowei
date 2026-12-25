@@ -790,6 +790,8 @@ fn clones_and_hardlinks_are_not_counted_as_reclaimable() {
     let c = dir.path().join("c");
     fs::create_dir_all(&c).unwrap();
     fs::write(c.join("f"), &noise).unwrap();
+    // 同样要等它落盘。
+    fs::File::open(c.join("f")).unwrap().sync_all().unwrap();
     fs::hard_link(c.join("f"), dir.path().join("outside")).unwrap();
     assert!(fsx::measure(&c).reclaim < 1 << 20);
     fs::rename(dir.path().join("outside"), c.join("g")).unwrap();

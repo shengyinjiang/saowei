@@ -56,13 +56,17 @@ pub fn lock(env: &Env) -> Result<fs::File, String> {
         .map_err(|e| crate::tr!("建不了数据目录：{e}", "Can't create the data folder: {e}"))?;
     let f = fs::File::create(env.data_dir.join("运行中.lock"))
         .map_err(|e| crate::tr!("锁文件打不开：{e}", "Can't open the lock file: {e}"))?;
-    f.try_lock().map_err(|_| {
-        crate::tr!(
-            "扫尾正在另一处清理，等它做完再试",
-            "Saowei is cleaning somewhere else. Try again when it finishes."
-        )
-    })?;
-    Ok(f)
+    // 刚放开的锁，可能被同一刻启动的子进程多占一瞬间，所以多试几次。
+    for _ in 0..20 {
+        if f.try_lock().is_ok() {
+            return Ok(f);
+        }
+        std::thread::sleep(std::time::Duration::from_millis(25));
+    }
+    Err(crate::tr!(
+        "扫尾正在另一处清理，等它做完再试",
+        "Saowei is cleaning somewhere else. Try again when it finishes."
+    ))
 }
 
 /// 手动清过一次，才能打开自动清理。
