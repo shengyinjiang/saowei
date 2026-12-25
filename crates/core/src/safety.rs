@@ -54,28 +54,7 @@ pub fn check(env: &Env, rule: &Rule, path: &Path) -> Result<(), String> {
     if rule.level == Level::Keep {
         return Err(crate::tr!("这一项只提示，不清理", "Listed only, never cleaned"));
     }
-    if !path.is_absolute()
-        || path
-            .components()
-            .any(|c| matches!(c, Component::ParentDir | Component::CurDir))
-    {
-        return Err(crate::tr!("路径不规范", "Not a valid path"));
-    }
-    let meta = fs::symlink_metadata(path).map_err(|_| crate::tr!("已经不在了", "Already gone"))?;
-    if meta.file_type().is_symlink() {
-        return Err(crate::tr!("这是一个快捷链接，不处理", "A symbolic link, left alone"));
-    }
-
-    // 上级目录里不能有符号链接，否则可能删到别的地方。
-    let parent = path.parent().ok_or(crate::tr!("路径不规范", "Not a valid path"))?;
-    let real_parent =
-        fs::canonicalize(parent).map_err(|e| crate::tr!("打不开上级目录：{e}", "Can't open the parent folder: {e}"))?;
-    if real_parent != parent {
-        return Err(crate::tr!(
-            "路径经过符号链接，不处理",
-            "The path goes through a symbolic link, left alone"
-        ));
-    }
+    plain(path)?;
 
     let in_project = !matches!(rule.kind, Kind::Entries) || rule.auto_workspace;
     for p in PROTECTED {
@@ -92,11 +71,7 @@ pub fn check(env: &Env, rule: &Rule, path: &Path) -> Result<(), String> {
             return Err(crate::tr!("受保护的位置：~/{p}", "Protected place: ~/{p}"));
         }
     }
-    for own in [&env.data_dir, &env.archive_dir] {
-        if path.starts_with(own) || own.starts_with(path) {
-            return Err(crate::tr!("扫尾自己的数据", "Saowei's own data"));
-        }
-    }
+    not_ours(env, path)?;
     if path.components().any(|c| c.as_os_str() == "memory") {
         return Err(crate::tr!("Agent 的记忆，不处理", "Agent memory, left alone"));
     }
@@ -131,6 +106,54 @@ pub fn check(env: &Env, rule: &Rule, path: &Path) -> Result<(), String> {
             if path.join(".git").exists() || workspace::tracked(path) {
                 return Err(crate::tr!("里面有进了 Git 的文件", "Contains files tracked by Git"));
             }
+        }
+    }
+    Ok(())
+}
+
+/// 卸载应用时用：应用和它留下的内容能不能挪。是不是它的，由 `apps` 判断。
+pub fn movable(env: &Env, path: &Path) -> Result<(), String> {
+    plain(path)?;
+    for p in PROTECTED {
+        let guard = env.home.join(p);
+        if path.starts_with(&guard) || guard.starts_with(path) {
+            return Err(crate::tr!("受保护的位置：~/{p}", "Protected place: ~/{p}"));
+        }
+    }
+    not_ours(env, path)
+}
+
+/// 路径规规矩矩，自己和上级目录都不是符号链接。
+fn plain(path: &Path) -> Result<(), String> {
+    if !path.is_absolute()
+        || path
+            .components()
+            .any(|c| matches!(c, Component::ParentDir | Component::CurDir))
+    {
+        return Err(crate::tr!("路径不规范", "Not a valid path"));
+    }
+    let meta = fs::symlink_metadata(path).map_err(|_| crate::tr!("已经不在了", "Already gone"))?;
+    if meta.file_type().is_symlink() {
+        return Err(crate::tr!("这是一个快捷链接，不处理", "A symbolic link, left alone"));
+    }
+
+    // 上级目录里不能有符号链接，否则可能删到别的地方。
+    let parent = path.parent().ok_or(crate::tr!("路径不规范", "Not a valid path"))?;
+    let real_parent =
+        fs::canonicalize(parent).map_err(|e| crate::tr!("打不开上级目录：{e}", "Can't open the parent folder: {e}"))?;
+    if real_parent != parent {
+        return Err(crate::tr!(
+            "路径经过符号链接，不处理",
+            "The path goes through a symbolic link, left alone"
+        ));
+    }
+    Ok(())
+}
+
+fn not_ours(env: &Env, path: &Path) -> Result<(), String> {
+    for own in [&env.data_dir, &env.archive_dir] {
+        if path.starts_with(own) || own.starts_with(path) {
+            return Err(crate::tr!("扫尾自己的数据", "Saowei's own data"));
         }
     }
     Ok(())

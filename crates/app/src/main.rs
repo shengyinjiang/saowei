@@ -1,17 +1,21 @@
 //! 扫尾桌面应用：系统自带的网页视图显示界面，内核负责全部文件操作。
 //! 界面只能传条目编号，不能传路径；路径只从最近一次扫描结果里取。
 
+mod design;
+
 use muda::{AboutMetadata, Menu, MenuEvent, MenuItem, PredefinedMenuItem, Submenu};
 use saowei_core::clean::{self, Options, Outcome};
 use saowei_core::i18n::pick;
+use saowei_core::inuse::InUse;
 use saowei_core::rules::RuleSet;
 use saowei_core::scan::{self, Report};
-use saowei_core::{Env, advise, auto, history, keep, log, quarantine, usage};
+use saowei_core::{Env, admin, advise, apps, auto, history, keep, log, quarantine, usage};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, mpsc};
 use std::time::{Duration, Instant};
 use tao::dpi::LogicalSize;
@@ -65,12 +69,19 @@ enum Request {
     Privacy,
     /// 每个 Agent 一共占多少。
     Usage,
+    /// 装了哪些应用。
+    Apps,
+    /// 卸载。`ids` 是应用各部分的编号，只认最近一次列出来的。
+    Uninstall {
+        ids: Vec<String>,
+        now: bool,
+    },
     Drag,
 }
 
 fn page() -> String {
     include_str!("../ui/index.html")
-        .replace("/*STYLE*/", include_str!("../ui/style.css"))
+        .replace("/*STYLE*/", &(design::css() + include_str!("../ui/style.css")))
         .replace(
             "/*SCRIPT*/",
             concat!(include_str!("../ui/icons.js"), include_str!("../ui/app.js")),
@@ -94,6 +105,7 @@ fn main() {
             set: RuleSet::builtin(),
             report: None,
             archive: None,
+            apps: Vec::new(),
         };
         for req in rx {
             let now = proxy.clone();
@@ -190,6 +202,9 @@ fn main() {
                     let _ = done.send_event(toast(Err(e)));
                 }
             }
+            Event::UserEvent(e) if e["type"] == "menu" && e["id"] == RULES => {
+                let _ = done.send_event(json!({"type": "goto", "view": "rules"}));
+            }
             Event::UserEvent(e) if e["type"] == "menu" && e["id"] == COPY => {
                 let _ = done.send_event(copy_skill());
             }
@@ -211,6 +226,7 @@ fn stdio() {
         set: RuleSet::builtin(),
         report: None,
         archive: None,
+        apps: Vec::new(),
     };
     for line in std::io::stdin().lines().map_while(Result::ok) {
         let replies = match serde_json::from_str::<Request>(&line) {
@@ -250,6 +266,7 @@ const EXPORT: &str = "export-skill";
 const COPY: &str = "copy-skill";
 const VERSION: &str = "version";
 const LICENSE: &str = "license";
+const RULES: &str = "rules";
 const RELEASES: &str = "https://github.com/shengyinjiang/saowei/releases";
 
 fn build_menu() -> Menu {
@@ -265,6 +282,7 @@ fn build_menu() -> Menu {
             None,
         ),
         &MenuItem::with_id(LICENSE, pick("查看许可协议", "View License"), true, None),
+        &MenuItem::with_id(RULES, pick("清理清单", "What Gets Cleaned"), true, None),
         &PredefinedMenuItem::separator(),
         &MenuItem::with_id(EXPORT, pick("导出 Skill…", "Export Skill…"), true, None),
         &MenuItem::with_id(
@@ -297,6 +315,7 @@ struct Worker {
     set: RuleSet,
     report: Option<Report>,
     archive: Option<PathBuf>,
+    apps: Vec<apps::App>,
 }
 
 impl Worker {
@@ -385,6 +404,36 @@ impl Worker {
                 Some(r) => vec![json!({"type": "usage", "data": usage::measure(&env, &self.set, r)})],
                 None => vec![],
             },
+            Request::Apps => {
+                self.apps = apps::list(&env);
+                // 先把列表显示出来，图标随后补上。
+                emit(json!({"type": "apps", "data": self.apps}));
+                vec![json!({"type": "appicons", "data": app_icons(&self.apps)})]
+            }
+            Request::Uninstall { ids, now } => {
+                let _lock = match auto::lock(&env) {
+                    Ok(l) => l,
+                    Err(e) => return vec![error(e)],
+                };
+                let inuse = InUse::snapshot();
+                let mut grant = |list: &[&apps::App]| {
+                    let names: Vec<&str> = list.iter().map(|a| a.name.as_str()).collect();
+                    let names = names.join(pick("、", ", "));
+                    let paths: Vec<_> = list.iter().map(|a| a.path.as_path()).collect();
+                    let prompt = saowei_core::tr!("扫尾要卸载 {names}", "Saowei wants to uninstall {names}");
+                    admin::own(env.uid, &paths, &prompt).map(|()| InUse::snapshot())
+                };
+                let sum = apps::uninstall(&env, &self.apps, &ids, now, &inuse, &mut grant, &mut |p| {
+                    emit(json!({"type": "progress", "data": p}));
+                });
+                self.apps = apps::list(&env);
+                vec![
+                    json!({"type": "apps", "data": self.apps}),
+                    stash(&env, &self.set),
+                    json!({"type": "disk", "free": sum.free_after}),
+                    json!({"type": "cleaned", "data": sum}),
+                ]
+            }
             Request::Keep { id, on } => {
                 let Some(report) = &mut self.report else {
                     return vec![error(saowei_core::tr!("请先扫描", "Scan first"))];
@@ -528,6 +577,10 @@ impl Worker {
                         .as_ref()
                         .and_then(|r| r.items.iter().find(|i| i.id == id))
                         .map(|i| i.path.clone())
+                        .or_else(|| {
+                            let mut parts = self.apps.iter().flat_map(|a| &a.parts);
+                            parts.find(|p| p.id == id).map(|p| p.path.clone())
+                        })
                 };
                 if let Some(p) = path {
                     let _ = Command::new("/usr/bin/open").arg("-R").arg(p).status();
@@ -558,6 +611,25 @@ fn icons(set: &RuleSet) -> Value {
     out.into()
 }
 
+/// 应用列表的图标，几个线程一起读。
+fn app_icons(list: &[apps::App]) -> Value {
+    let next = AtomicUsize::new(0);
+    let found: Vec<(String, Value)> = std::thread::scope(|s| {
+        let work = || {
+            let mut out = Vec::new();
+            while let Some(a) = list.get(next.fetch_add(1, Ordering::Relaxed)) {
+                if let Some(png) = icon_png(&a.path) {
+                    out.push((a.id.clone(), format!("data:image/png;base64,{}", base64(&png)).into()));
+                }
+            }
+            out
+        };
+        let jobs: Vec<_> = (0..6).map(|_| s.spawn(work)).collect();
+        jobs.into_iter().filter_map(|j| j.join().ok()).flatten().collect()
+    });
+    found.into_iter().collect::<serde_json::Map<_, _>>().into()
+}
+
 fn icon_png(app: &std::path::Path) -> Option<Vec<u8>> {
     let run = |cmd: &str, args: &[&std::ffi::OsStr]| {
         Command::new(cmd)
@@ -580,7 +652,9 @@ fn icon_png(app: &std::path::Path) -> Option<Vec<u8>> {
     if icns.extension().is_none() {
         icns.set_extension("icns");
     }
-    let tmp = std::env::temp_dir().join(format!("saowei-icon-{}.png", std::process::id()));
+    static COUNT: AtomicUsize = AtomicUsize::new(0);
+    let n = COUNT.fetch_add(1, Ordering::Relaxed);
+    let tmp = std::env::temp_dir().join(format!("saowei-icon-{}-{n}.png", std::process::id()));
     let args = ["-s", "format", "png", "-Z", "80"].map(AsRef::as_ref);
     run(
         "/usr/bin/sips",

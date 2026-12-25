@@ -47,6 +47,14 @@ Everything is checked once during the scan, and each item is checked again just 
 
 The interface can only pass item IDs to the core, never paths.
 
+## Uninstalling apps
+
+- **What is listed:** apps in `/Applications` and `~/Applications`. Apple's own apps and Saowei aren't listed.
+- **How leftovers are found:** only places that match the app's bundle ID (such as `com.example.app`) or its name exactly. Similar names are never guessed. Places that match two apps, and shared folders such as `Google` or `Microsoft`, are left out.
+- **How it is removed:** every part has its own checkbox. Checked parts move to the holding area and stay until you empty it, because they may hold your data. Everything is looked up and checked again first. Nothing is touched if the app is running, if that can't be checked, or if you chose to never clean it.
+- **Apps that need a password:** they show a lock. macOS asks for an administrator password once for all of them, and Saowei never sees it. The permission is used for one thing only: making you the owner of those apps. Moving, putting back and deleting then work as usual. An app you put back stays yours.
+- **What it can't do:** data shared by several apps in `Group Containers` isn't listed.
+
 ## Projects
 
 Agents don't leave clutter only in hidden folders. More of it is in the projects they have worked on.
@@ -84,19 +92,21 @@ Saowei keeps its own data in `~/Library/Application Support/Saowei`: the holding
 
 ## Interface
 
+Colors, sizes, wording and dialog rules live in [DESIGN.md](../DESIGN.md) (in Chinese), and the app reads the values from there when it is built. This section explains the reasons.
+
 Saowei is Mac-only, so it follows Apple's own design.
 
-- **Icons instead of words.** The sidebar, content types, states and actions are all icons. Hover over one, or select it with the keyboard, to see its name and a description. Text is saved for what you actually need to read: project paths, sizes, and how long something has gone untouched.
+- **Icons instead of words.** Content types, states and actions are icons. Hover over one, or select it with the keyboard, to see its name and an explanation. The sidebar has only five entries, each with its name below the icon. Text is kept for what you really need to read: paths, sizes, and how long something has been untouched.
 - **Solid icons.** Each is a solid shape with cutouts rather than a thin outline, the same approach as the macOS battery icon. The icons come from Phosphor (MIT license).
 - **System colors and materials.** The accent color follows the one chosen in System Settings. The sidebar is a solid light gray (dark gray in dark mode), because Saowei often sits on top of other windows and a translucent one would show their colors. Checkboxes, buttons and dialogs are styled like system controls, and light and dark mode follow the system.
 - **One list, two actions.** Checking a row means it will be cleaned, and clicking a row opens it. There is nothing else to learn. Each category is a row. The projects an agent worked in are one of those rows too: open it to see the projects, and open a project to see what can be cleaned inside. Things that can't be cleaned have no checkbox, and a small icon explains why. An earlier version had a row of tiles above a list, so people had to choose twice and couldn't tell which choice counted.
 - **You can tell what's clickable.** The pointer turns into a hand, and controls respond to both hover and press. Animation is limited to a few places: the number counts up after a scan, the main button gently pulses, lists unfold, and a checkmark is drawn when cleaning finishes. These use the animation built into the system's browser engine, without Lottie, and all of them are off when Reduce Motion is on in macOS.
-- **A sidebar plus content.** Choose on the left, and see only that choice on the right: Overview, Projects, each agent, Holding area, Cleaning log, and What gets cleaned.
-- **The overview has just one number and one button.** Below them is a row of small icons: items to review, what can be cleaned after quitting apps, and the change in disk space. Below that are the controls to scan again, choose the language, and turn daily cleaning on or off.
+- **The sidebar has one dimension: what to clean.** Overview, Apps and Agent, with Held and Settings at the bottom. An earlier version lined up usage, projects, every agent and the log side by side. They were different kinds of things and hard to understand. Now the Agent page has one row per agent, plus one each for projects and shared caches. Click a row for details. The log is on the same page as held items, and the cleaning list is in the Saowei menu.
+- **The overview has just one number and one button.** Below them it shows how much of that comes from agents and how much from projects. Click either one to go there. Below that is a button to scan again. Language and daily cleaning are in Settings.
 
 ## Languages
 
-Simplified Chinese and English. Saowei follows the system language by default. You can choose one yourself with the language button on the overview page (Follow macOS, 简体中文, English) or with a command such as `saowei lang zh`. The choice is stored in Saowei's data folder and shared by the app, the command-line tool and daily cleaning. Set `SAOWEI_LANG=zh` or `SAOWEI_LANG=en` to override it temporarily.
+Simplified Chinese and English. Saowei follows the system language by default. You can choose one yourself in Settings (Follow macOS, 简体中文, English) or with a command such as `saowei lang zh`. The choice is stored in Saowei's data folder and shared by the app, the command-line tool and daily cleaning. Set `SAOWEI_LANG=zh` or `SAOWEI_LANG=en` to override it temporarily.
 
 - The Chinese and English for each message sit side by side in the code, so you can't change one and miss the other: `tr!("中文", "English")` in Rust and `L('中文', 'English')` in the interface.
 - Every rule in `rules.toml` has `name_en`, `why_en` and `effect_en`, and tests make sure none are missing.

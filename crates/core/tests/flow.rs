@@ -6,7 +6,7 @@ use saowei_core::inuse::InUse;
 use saowei_core::log::{self, Action};
 use saowei_core::rules::RuleSet;
 use saowei_core::scan::{self, Item, Report, Status};
-use saowei_core::{auto, fsx, history, keep, quarantine, usage};
+use saowei_core::{apps, auto, fsx, history, keep, quarantine, usage};
 use std::fs;
 use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
@@ -815,4 +815,182 @@ fn growth_compares_with_a_day_ago() {
     // 上次没有的规则不算增长。
     old.rules.clear();
     assert!(history::growth(&[old], &now, &r).unwrap().agents.is_empty());
+}
+
+/// 造一个应用：`Applications/<名字>.app`，带编号。
+fn app(lab: &Lab, name: &str, bundle: &str) -> PathBuf {
+    let plist = format!(
+        r#"<?xml version="1.0"?><plist version="1.0"><dict><key>CFBundleIdentifier</key><string>{bundle}</string><key>CFBundleName</key><string>{name}</string></dict></plist>"#
+    );
+    lab.home(&format!("Applications/{name}.app/Contents/Info.plist"), &plist);
+    lab.home(&format!("Applications/{name}.app/Contents/MacOS/{name}"), "程序");
+    lab.env.home.join(format!("Applications/{name}.app"))
+}
+
+/// 归自己的应用不该问密码。
+fn no_grant(_: &[&apps::App]) -> Result<InUse, String> {
+    panic!("不该问密码")
+}
+
+fn all_ids(a: &apps::App) -> Vec<String> {
+    a.parts.iter().map(|p| p.id.clone()).collect()
+}
+
+#[test]
+fn uninstalls_an_app_and_puts_it_back() {
+    let lab = Lab::new(0);
+    let path = app(&lab, "Foo", "com.example.foo");
+    let data = lab.home("Library/Application Support/Foo/a.db", "数据");
+    let cache = lab.home("Library/Caches/com.example.foo/x", "缓存");
+    let boxed = lab.home("Library/Containers/com.example.foo/Data/y", "沙盒");
+    let prefs = lab.home("Library/Preferences/com.example.foo.plist", "设置");
+    // 名字相近的、别家的，都不能算进来。
+    let others = [
+        lab.home("Library/Application Support/Foo Pro/a", "别的应用"),
+        lab.home("Library/Caches/com.example.foobar/x", "别的应用"),
+        lab.home("Library/Application Support/Google/a", "共用"),
+    ];
+    let list = apps::list(&lab.env);
+    assert_eq!(list.len(), 1);
+    assert_eq!(list[0].parts.len(), 5);
+    let sum = apps::uninstall(
+        &lab.env,
+        &list,
+        &all_ids(&list[0]),
+        false,
+        &InUse::none(),
+        &mut no_grant,
+        &mut |_| {},
+    );
+    assert!(sum.quarantined > 0 && sum.deleted == 0);
+    for p in [&path, &data, &cache, &boxed, &prefs] {
+        assert!(!p.exists(), "{}", p.display());
+    }
+    assert!(others.iter().all(|p| p.exists()));
+    let held = quarantine::list(&lab.env);
+    assert!(held.iter().all(|e| e.name == "Foo" && e.expires.is_none()));
+    for e in &held {
+        quarantine::restore(&lab.env, &e.id).unwrap();
+    }
+    for p in [&path, &data, &cache, &boxed, &prefs] {
+        assert!(p.exists(), "{}", p.display());
+    }
+}
+
+#[test]
+fn uninstall_takes_only_what_is_checked() {
+    let lab = Lab::new(0);
+    let path = app(&lab, "Foo", "com.example.foo");
+    let cache = lab.home("Library/Caches/com.example.foo/x", "缓存");
+    let list = apps::list(&lab.env);
+    let id = list[0]
+        .parts
+        .iter()
+        .find(|p| p.kind == apps::Kind::Cache)
+        .unwrap()
+        .id
+        .clone();
+    let sum = apps::uninstall(
+        &lab.env,
+        &list,
+        &[id, "编的".into()],
+        true,
+        &InUse::none(),
+        &mut no_grant,
+        &mut |_| {},
+    );
+    assert_eq!(sum.lines.len(), 1);
+    assert!(path.exists() && !cache.exists());
+    assert!(quarantine::list(&lab.env).is_empty(), "立刻删除不留在暂存区");
+}
+
+#[test]
+fn uninstall_refuses_when_not_safe() {
+    let lab = Lab::new(0);
+    let path = app(&lab, "Foo", "com.example.foo");
+    let data = lab.home("Library/Application Support/Foo/a.db", "数据");
+    let list = apps::list(&lab.env);
+    let ids = all_ids(&list[0]);
+    let try_with = |u: &InUse| {
+        let s = apps::uninstall(&lab.env, &list, &ids, false, u, &mut no_grant, &mut |_| {});
+        assert!(matches!(s.lines[0].outcome, Outcome::Skipped(_)));
+        assert!(path.exists() && data.exists());
+    };
+    // 正在运行
+    let running = format!("{}/Contents/MacOS/Foo\n", path.display());
+    try_with(&InUse::from_text("n/x\n", "", &running));
+    // 查不到有什么在运行
+    try_with(&InUse::from_text("", "", ""));
+    // 设了以后别清
+    keep::set(&lab.env, data.parent().unwrap(), true).unwrap();
+    try_with(&InUse::none());
+    keep::set(&lab.env, data.parent().unwrap(), false).unwrap();
+    // 列出来以后，数据目录被换成了链接
+    let dir = data.parent().unwrap();
+    fs::rename(dir, lab.env.home.join("真的")).unwrap();
+    symlink(lab.env.home.join("真的"), dir).unwrap();
+    try_with(&InUse::none());
+    assert!(lab.env.home.join("真的/a.db").exists());
+}
+
+#[test]
+fn apps_that_are_not_listed_or_shared() {
+    let lab = Lab::new(0);
+    app(&lab, "Keynote", "com.apple.Keynote");
+    app(&lab, "扫尾", "app.saowei.mac");
+    app(&lab, "One", "com.example.same");
+    app(&lab, "Two", "com.example.same");
+    lab.home("Library/Caches/com.example.same/x", "共用");
+    let link = lab.env.home.join("Applications/Link.app");
+    symlink(lab.env.home.join("Applications/One.app"), &link).unwrap();
+    let list = apps::list(&lab.env);
+    let names: Vec<&str> = list.iter().map(|a| a.name.as_str()).collect();
+    assert_eq!(names, ["One", "Two"]);
+    assert!(list.iter().all(|a| a.parts.len() == 1), "两个应用共用的缓存不列");
+}
+
+#[test]
+fn asks_once_for_apps_owned_by_someone_else() {
+    let mut lab = Lab::new(0);
+    let one = app(&lab, "One", "com.example.one");
+    let two = app(&lab, "Two", "com.example.two");
+    let list = apps::list(&lab.env);
+    assert!(list.iter().all(|a| !a.admin));
+    // 换一个用户来看，两个应用就都不归自己
+    let me = lab.env.uid;
+    lab.env.uid = me + 1;
+    let list = apps::list(&lab.env);
+    assert!(list.iter().all(|a| a.admin));
+    let ids: Vec<String> = list.iter().flat_map(all_ids).collect();
+    let run = |inuse: &InUse, grant: &mut apps::Grant| {
+        apps::uninstall(&lab.env, &list, &ids, false, inuse, grant, &mut |_| {})
+    };
+
+    // 一起问一次；取消了就一个都不动
+    let mut asked = Vec::new();
+    let s = run(&InUse::none(), &mut |l| {
+        asked.push(l.len());
+        Err("取消".into())
+    });
+    assert_eq!(asked, [2]);
+    assert!(
+        s.lines
+            .iter()
+            .all(|l| matches!(&l.outcome, Outcome::Skipped(w) if w == "取消"))
+    );
+    // 说是成了，其实所有者没变：不动
+    let s = run(&InUse::none(), &mut |_| Ok(InUse::none()));
+    assert!(s.lines.iter().all(|l| matches!(l.outcome, Outcome::Failed(_))));
+    // 正在运行的不问密码；输密码时才打开的，也不动
+    let running = format!(
+        "{}/Contents/MacOS/One\n{}/Contents/MacOS/Two\n",
+        one.display(),
+        two.display()
+    );
+    let busy = || InUse::from_text("n/x\n", "", &running);
+    let s = run(&busy(), &mut no_grant);
+    assert!(s.lines.iter().all(|l| matches!(l.outcome, Outcome::Skipped(_))));
+    let s = run(&InUse::none(), &mut |_| Ok(busy()));
+    assert!(s.lines.iter().all(|l| matches!(l.outcome, Outcome::Skipped(_))));
+    assert!(one.exists() && two.exists());
 }

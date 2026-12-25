@@ -117,7 +117,7 @@ data = [
 ]
 [[agent]]
 id = "workspace"
-name = "工作目录"
+name = "项目"
 name_en = "Projects"
 [[agent]]
 id = "dev"

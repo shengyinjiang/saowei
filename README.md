@@ -2,15 +2,15 @@
 
 **English** | [简体中文](README.zh-CN.md)
 
-Cleans up what AI agents leave behind on your Mac. See which agent uses the space, what can go, and how much was added since yesterday.
+Cleans up what AI agents leave behind on your Mac, and uninstalls apps you no longer use together with the files they left.
 
 **[Download the latest version](https://github.com/shengyinjiang/saowei/releases/latest)** for macOS 14.5 or later, on Apple silicon and Intel
 
-| What you can free up | What each agent left |
+| What you can free up | Uninstall apps |
 |:---:|:---:|
-| <img src="docs/images/en-overview.png" alt="What you can free up"> | <img src="docs/images/en-agent.png" alt="What each agent left"> |
-| **How much each one takes** | **Confirm before cleaning** |
-| <img src="docs/images/en-usage.png" alt="How much each one takes"> | <img src="docs/images/en-clean.png" alt="Confirm before cleaning"> |
+| <img src="docs/images/en-overview.png" alt="What you can free up"> | <img src="docs/images/en-apps.png" alt="Uninstall apps"> |
+| **Which agent takes the most** | **Confirm before cleaning** |
+| <img src="docs/images/en-agent.png" alt="Which agent takes the most"> | <img src="docs/images/en-clean.png" alt="Confirm before cleaning"> |
 
 <sub>The screenshots show demo data.</sub>
 
@@ -51,6 +51,7 @@ Every rule is in [`rules.toml`](crates/core/rules/rules.toml). For a readable ve
 
 - **You can put things back.** Cleaned items go to a holding area first. Safe items stay for 3 days, Review items until you empty it.
 - **It leaves alone what is in use.** Open files, recent changes, and apps that are still running are skipped.
+- **Uninstalled apps can be put back.** They stay in the holding area until you empty it.
 - **It rescues your work first.** Scratch folders with reports, videos or documents aren't selected by default.
 - **It never goes online.** No data is collected.
 
@@ -64,7 +65,7 @@ Some things can't be put back: removed Git worktrees (the branch stays), and any
 3. **Rescue your work first.** Scratch folders that hold reports, videos, documents, design files or archives aren't selected by default. Saowei can copy those files to `~/Saowei Archive` first and compare them byte by byte. If the copy fails, the folder isn't cleaned.
 4. **What you clean can be put back, and everything is logged.** Cleaned items move to a holding area instead of being deleted. If the log can't be written, nothing is touched.
 
-The Usage page shows how much each agent takes in total: the app, all of its data, and how much of that can be cleaned now. Check an agent to clean its Safe items right there. Your projects are not included.
+The Agent page shows how much each agent takes in total and how much of that can be cleaned now. Check one to clean its Safe items right there, or click it for details.
 
 When you put something back and its original place already has something new, nothing is overwritten. You can save it to another folder instead.
 
@@ -123,7 +124,7 @@ To place the skill file yourself, choose Export Skill… instead.
 <details>
 <summary><b>Daily cleaning</b></summary>
 
-Daily cleaning is off by default, and you can only turn it on in the app after cleaning once by hand. It runs at 12:30, deletes expired items, moves Safe items to the holding area, and sends a notification. It never touches Review items. If more than 20G would be cleaned at once, it stops and asks you to look first.
+Daily cleaning is off by default, and you can only turn it on in Settings after cleaning once by hand. It runs at 12:30, deletes expired items, moves Safe items to the holding area, and sends a notification. It never touches Review items. If more than 20G would be cleaned at once, it stops and asks you to look first.
 
 </details>
 
@@ -160,7 +161,7 @@ Two more options for `clean`:
 <details>
 <summary><b>Language</b></summary>
 
-Saowei follows the system language. You can choose another one in the app or on the command line:
+Saowei follows the system language. You can choose another one in Settings or on the command line:
 
 ```bash
 saowei lang         # Show the current setting
@@ -195,6 +196,7 @@ The command-line tool is inside the app, at `dist/扫尾.app/Contents/MacOS/saow
 
 ## Documentation
 
+- [Design rules](DESIGN.md) (Chinese): colors, sizes and wording. Read this before changing the interface
 - [Design](docs/design.md): levels, safety checks, code structure, interface
 - [Roadmap](docs/roadmap.md): what is done and what may come next
 - [Cleaning list](docs/rules.md): what is cleaned for each agent, generated from the rules
