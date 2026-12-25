@@ -51,6 +51,8 @@ Every rule is in [`rules.toml`](crates/core/rules/rules.toml). For a readable ve
 3. **Rescue your work first.** Scratch folders that hold reports, videos, documents, design files or archives aren't selected by default. Saowei can copy those files to `~/Saowei Archive` first and compare them byte by byte. If the copy fails, the folder isn't cleaned.
 4. **What you clean can be put back, and everything is logged.** Cleaned items move to a holding area instead of being deleted. If the log can't be written, nothing is touched.
 
+The Usage page shows how much each agent takes in total: the app, all of its data, and how much of that can be cleaned now. Your projects are not included.
+
 To keep a project for good, click the shield to its right. Neither you nor daily cleaning will touch it. Click again to undo.
 
 Three cases can't be undone from the holding area:

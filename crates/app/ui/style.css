@@ -168,4 +168,13 @@ dialog[open] { animation: pop .18s ease-out; }
 .who .glyph { width: 15px; height: 15px; color: var(--soft); }
 .inside { margin-left: 7px; padding: 4px 0 6px 21px; border-left: 1px solid var(--line); }
 .inside .what { margin: 2px 0 8px 8px; font-size: 12px; } .inside > .items { border: 0; margin: 0; padding: 0 8px; }
+/* 占用：每个 Agent 一行，条的长短能互相比 */
+.keys { display: flex; align-items: center; gap: 16px; padding-bottom: 10px; margin-bottom: 6px; border-bottom: 1px solid var(--line); color: var(--soft); font-size: 12px; }
+.keys > .can, .keys > .data, .keys > .app { font: inherit; color: inherit; width: auto; height: auto; } .keys > :not(.gap)::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 6px; background: var(--c); }
+.keys > .can, .bar > .can { --c: var(--blue); } .keys > .data, .bar > .data { --c: light-dark(#a3a3a0, #7d7d84); } .keys > .app, .bar > .app { --c: light-dark(#d9d9d6, #48484d); }
+.use { display: grid; grid-template-columns: 26px minmax(0, 1fr) 58px 14px; gap: 14px; align-items: center; width: 100%; min-height: 58px; padding: 0 8px; margin: 0 -8px; border-radius: 8px; text-align: left; box-sizing: content-box; }
+.use:hover { background: var(--card); } .use > .app, .use > .glyph:first-child { width: 26px; height: 26px; } .use > .glyph:last-child { width: 12px; height: 12px; color: var(--soft); }
+.use .about, .use .top { display: grid; gap: 7px; } .use .top { display: flex; gap: 10px; align-items: baseline; } .use .top b { font-weight: 600; } .use .top .soft { font-size: 12px; } .use .r { text-align: right; font-weight: 600; }
+.bar { display: flex; height: 7px; border-radius: 4px; overflow: hidden; } .bar i { background: var(--c); } .bar i:last-child { border-radius: 0 4px 4px 0; }
+.total { color: var(--ink) !important; }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }

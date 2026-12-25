@@ -91,6 +91,9 @@ window.saowei = {
       scan();
     } else if (m.type === 'toast') {
       toast(m.text);
+    } else if (m.type === 'usage') {
+      state.usage = m.data;
+      if (state.view === 'usage') render();
     } else if (m.type === 'cleaned') {
       showResult(m.data);
     } else if (m.type === 'disk') {
@@ -178,14 +181,14 @@ const STATUS_ICON = { has_outcome: 'star', recent: 'clock', in_use: 'activity', 
 const itemsOf = (agent) => state.report.items.filter((i) => ruleOf(i).agent === agent);
 const agentSize = (id) => (id === 'workspace' ? sum(state.report.workspaces, bytes) : sum(itemsOf(id), bytes));
 const agentName = (id) => { const a = state.report.agents.find((x) => x.id === id); return a ? nameOf(a) : id; };
-const VIEW_ICON = { home: 'house', stash: 'archive', log: 'history', rules: 'book-open', workspace: 'folders', dev: 'terminal' };
+const VIEW_ICON = { home: 'house', stash: 'archive', log: 'history', rules: 'book-open', workspace: 'folders', usage: 'chart', dev: 'terminal' };
 
 function render() {
   hideTip();
   const at = $('main').dataset.view === state.view ? $('main').scrollTop : 0;
   renderSide();
   const v = state.view;
-  const page = !state.report || state.busy ? waiting() : v === 'home' ? home() : v === 'stash' ? stashPage() : v === 'log' ? logPage() : v === 'rules' ? rulesPage() : agentPage(v);
+  const page = !state.report || state.busy ? waiting() : v === 'home' ? home() : v === 'stash' ? stashPage() : v === 'log' ? logPage() : v === 'rules' ? rulesPage() : v === 'usage' ? usagePage() : agentPage(v);
   $('main').replaceChildren(page);
   $('main').dataset.view = v;
   $('main').scrollTop = at;
@@ -194,6 +197,8 @@ function render() {
 }
 function go(view) {
   state.view = view;
+  // 占用每次打开都重新量，量好之前先显示上次的。
+  if (view === 'usage' && state.report) send({ cmd: 'usage' });
   render();
 }
 function icon(id, tip) {
@@ -211,6 +216,7 @@ function renderSide() {
     const line = (a) => row(a.id, `${nameOf(a)}\n${size(a.n)}`);
     const projects = agents.find((a) => a.id === 'workspace');
     if (projects) kids.push(line(projects));
+    kids.push(row('usage', L('占用\n每个 Agent 一共占多少', 'Usage\nHow much each agent takes')));
     kids.push(el('hr'), ...agents.filter((a) => !['workspace', 'dev'].includes(a.id)).sort((a, b) => b.n - a.n).map(line));
     kids.push(...agents.filter((a) => a.id === 'dev').map(line));
   }
@@ -336,7 +342,7 @@ function agentPage(id) {
     el('div', { className: 'head' }, icon(id), el('h1', {}, agentName(id)), el('span', { className: 'gap' }),
       grew > 100 * 2 ** 20 ? el('span', { className: 'chip', 'data-tip': `${L('新增', 'Added')}\n${L(`和 ${when(state.growth.since)} 比`, `Compared with ${when(state.growth.since)}`)}` }, glyph('trending-up'), size(grew)) : null,
       el('span', { className: 'can', 'data-tip': L('现在能清', 'Cleanable now') }, size(sum(all.filter(cleanable), free))),
-      el('span', { className: 'soft', 'data-tip': id === 'workspace' ? L('一共占用', 'Total size') : L('一共占用\n包括工作目录里找出来的内容', 'Total size\nIncluding what was found in its projects') }, size(id === 'workspace' ? agentSize(id) : sum(all, bytes)))),
+      el('span', { className: 'soft', 'data-tip': id === 'workspace' ? L('一共占用', 'Total size') : L('清单里的内容一共占这么多\n它的全部占用在“占用”页', 'Total size of what is listed here\nEverything it takes is on the Usage page') }, size(id === 'workspace' ? agentSize(id) : sum(all, bytes)))),
     hint(all), ...rows);
 }
 /** 列表顶上的一行：全选框，加一句话说明怎么用。 */
@@ -468,7 +474,7 @@ function pickedHere() {
   return all.filter((i) => ruleOf(i).agent === state.view || mine.has(i.workspace));
 }
 function renderFoot() {
-  const list = state.report && !state.busy && !['home', 'stash', 'log', 'rules'].includes(state.view) ? pickedHere() : [];
+  const list = state.report && !state.busy && !['home', 'stash', 'log', 'rules', 'usage'].includes(state.view) ? pickedHere() : [];
   $('clean').hidden = !list.length;
   if (!list.length) return;
   const total = size(sum(list, free));
@@ -623,6 +629,28 @@ function logPage() {
 }
 
 /* ── 清理清单：这一页是给人读的说明，保留文字 ── */
+/** 每个 Agent 一共占多少。条的长短可以互相比，点一行去看里面。 */
+function usagePage() {
+  const list = state.usage;
+  if (!list) return waiting();
+  const all = (u) => u.app + u.data;
+  const most = Math.max(1, ...list.map(all));
+  const rows = list.map((u) => {
+    const can = Math.min(u.data, sum(itemsOf(u.agent).filter(cleanable), free));
+    const part = (cls, n) => { const i = el('i', { className: cls }); i.style.width = `${(n / most) * 100}%`; return i; };
+    const parts = [u.app ? L(`应用 ${size(u.app)}`, `App ${size(u.app)}`) : null, L(`数据 ${size(u.data)}`, `data ${size(u.data)}`), can >= 2 ** 20 ? L(`其中能清 ${size(can)}`, `${size(can)} of it cleanable`) : null].filter(Boolean).join(L('，', ', '));
+    const more = u.partial ? L('有的地方没有权限读，实际更多', "Some of it can't be read, so the real size is larger") : '';
+    return el('button', { className: 'use', 'aria-label': `${agentName(u.agent)} ${size(all(u))}${L('，', ', ')}${parts}`, onclick: () => go(u.agent) },
+      icon(u.agent), el('span', { className: 'about' }, el('span', { className: 'top' }, el('b', {}, agentName(u.agent)), el('span', { className: 'soft' }, parts)),
+        el('span', { className: 'bar' }, part('can', can), part('data', u.data - can), part('app', u.app))),
+      el('span', more ? { className: 'r', 'data-tip': more } : { className: 'r' }, `${size(all(u))}${u.partial ? '+' : ''}`), glyph('chevron-right'));
+  });
+  return el('div', {},
+    el('div', { className: 'head' }, glyph('chart'), el('h1', {}, L('占用', 'Usage')), el('span', { className: 'gap' }), el('span', { className: 'can total' }, size(sum(list, all)))),
+    el('p', { className: 'keys' }, el('span', { className: 'can' }, L('现在能清', 'Cleanable now')), el('span', { className: 'data' }, L('其他数据', 'Other data')), el('span', { className: 'app' }, L('应用本身', 'The app')),
+      el('span', { className: 'gap' }), L('不含你的项目', 'Your projects are not included')),
+    ...rows);
+}
 function rulesPage() {
   const { agents, rules } = state.report;
   const where = (r) => {

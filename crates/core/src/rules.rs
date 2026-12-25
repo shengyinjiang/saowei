@@ -43,6 +43,9 @@ pub struct Agent {
     pub name_en: String,
     /// 对应的应用，用来取图标。
     pub app: Option<String>,
+    /// 它的数据都在哪，从用户目录算起，每一段可以用 * 通配。只用来统计占用。
+    #[serde(default, skip_serializing)]
+    pub data: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

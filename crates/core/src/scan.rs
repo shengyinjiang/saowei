@@ -335,6 +335,19 @@ fn is_real_dir(p: &Path) -> bool {
     fs::symlink_metadata(p).is_ok_and(|m| m.is_dir())
 }
 
+/// `base` 下面符合通配写法、而且真的存在的路径。
+pub fn expand(base: &Path, patterns: &[String]) -> Vec<PathBuf> {
+    let mut found = Vec::new();
+    for pattern in patterns {
+        let mut level = vec![base.to_path_buf()];
+        for segment in pattern.split('/') {
+            level = level.iter().flat_map(|dir| children(dir, segment)).collect();
+        }
+        found.extend(level);
+    }
+    found
+}
+
 /// 规则匹配到的路径。版本类规则会先去掉要保留的版本。
 pub fn matches(env: &Env, rule: &Rule) -> Vec<PathBuf> {
     match rule.kind {
@@ -343,14 +356,7 @@ pub fn matches(env: &Env, rule: &Rule) -> Vec<PathBuf> {
         Kind::Entries => {}
     }
     let base = real_case(env.expand(&rule.base));
-    let mut found = Vec::new();
-    for pattern in &rule.paths {
-        let mut level = vec![base.clone()];
-        for segment in pattern.split('/') {
-            level = level.iter().flat_map(|dir| children(dir, segment)).collect();
-        }
-        found.extend(level);
-    }
+    let mut found = expand(&base, &rule.paths);
     if let Some(link) = &rule.keep_link {
         found = drop_current(&base, &env.expand(link), found);
     }

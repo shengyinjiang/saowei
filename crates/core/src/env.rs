@@ -12,6 +12,8 @@ pub struct Env {
     pub data_dir: PathBuf,
     /// 存出成果的目录。
     pub archive_dir: PathBuf,
+    /// 装应用的位置。
+    pub app_dirs: Vec<PathBuf>,
     /// 当前时间（Unix 秒）。测试时可以拨快。
     pub now: i64,
 }
@@ -41,6 +43,7 @@ impl Env {
         Ok(Self {
             data_dir: home.join("Library/Application Support/Saowei"),
             archive_dir: home.join(crate::i18n::pick("扫尾存档", "Saowei Archive")),
+            app_dirs: vec![PathBuf::from("/Applications"), home.join("Applications")],
             home,
             tmp: PathBuf::from("/private/tmp"),
             uid: uid(),
@@ -53,6 +56,7 @@ impl Env {
         Self {
             data_dir: home.join("Library/Application Support/Saowei"),
             archive_dir: home.join(crate::i18n::pick("扫尾存档", "Saowei Archive")),
+            app_dirs: vec![home.join("Applications")],
             home,
             tmp: root.join("tmp"),
             uid: uid(),

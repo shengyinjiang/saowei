@@ -12,6 +12,7 @@
 # rescue：清理前找一遍报告、视频、文档这类成果。
 # auto_workspace：Agent 为每次对话自动建的工作区。
 # kind：不写就是按 base 和 paths 找；worktree、workspace、untracked 在工作目录里找。
+# agent 的 data：它的全部数据在哪，从用户目录算起。只用来统计占用，不表示会清。
 # companion：清理 xxx.jsonl 时，一起处理同名目录 xxx。
 
 [[agent]]
@@ -19,40 +20,101 @@ id = "claude"
 name = "Claude"
 name_en = "Claude"
 app = "Claude.app"
+data = [
+  ".claude",
+  ".claude.json",
+  ".local/share/claude",
+  "Library/Application Support/Claude",
+  "Library/Application Support/Claude-3p",
+  "Library/Caches/com.anthropic.claudefordesktop*",
+  "Library/Caches/claude-*",
+  "Library/Logs/Claude",
+]
 [[agent]]
 id = "codex"
 name = "Codex"
 name_en = "Codex"
 app = "ChatGPT.app"
+data = [
+  ".codex",
+  ".codex-trash",
+  "Documents/Codex",
+  "Library/Application Support/Codex",
+  "Library/Application Support/OpenAI",
+  "Library/Application Support/com.openai.*",
+  "Library/Caches/Codex",
+  "Library/Caches/com.openai.*",
+  "Library/Logs/com.openai.*",
+]
 [[agent]]
 id = "antigravity"
 name = "Antigravity（agy）"
 name_en = "Antigravity (agy)"
 app = "Antigravity.app"
+data = [
+  ".gemini",
+  ".antigravity",
+  "Library/Application Support/Antigravity",
+  "Library/Caches/antigravity",
+  "Library/Caches/com.google.antigravity*",
+  "Library/Logs/Antigravity",
+]
 [[agent]]
 id = "workbuddy"
 name = "WorkBuddy"
 name_en = "WorkBuddy"
 app = "WorkBuddy.app"
+data = [
+  ".workbuddy",
+  "WorkBuddy",
+  "Library/Application Support/WorkBuddy",
+  "Library/Application Support/com.tencent.workbuddy*",
+  "Library/Application Support/com.workbuddy.*",
+  "Library/Caches/com.tencent.workbuddy*",
+  "Library/Caches/com.workbuddy.*",
+  "Library/Logs/WorkBuddy",
+]
 [[agent]]
 id = "doubao"
 name = "豆包"
 name_en = "Doubao"
 app = "Doubao.app"
+data = [
+  "Doubao",
+  "Library/Application Support/Doubao",
+  "Library/Caches/Doubao",
+  "Library/Caches/com.bot.pc.doubao*",
+]
 [[agent]]
 id = "cursor"
 name = "Cursor"
 name_en = "Cursor"
 app = "Cursor.app"
+data = [
+  ".cursor",
+  ".local/share/cursor-agent",
+  "Library/Application Support/Cursor",
+  "Library/Caches/com.todesktop.230313mzl4w4u92*",
+  "Library/Caches/cursor-*",
+  "Library/Logs/Cursor",
+]
 [[agent]]
 id = "lingma"
 name = "通义灵码"
 name_en = "Lingma"
+data = [
+  ".lingma",
+]
 [[agent]]
 id = "ego"
 name = "ego lite"
 name_en = "ego lite"
 app = "ego lite.app"
+data = [
+  "Library/Application Support/Citro Labs/ego lite",
+  "Library/Caches/Citro Labs/ego lite",
+  "Library/Caches/com.citrolabs.*",
+]
 [[agent]]
 id = "workspace"
 name = "工作目录"

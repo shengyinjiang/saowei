@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- Usage page: how much each agent takes in total, split into the app, its data, and what can be cleaned now.
 - Never clean this: click the shield on a project or an item, and neither you nor daily cleaning will touch it.
 - The Saowei menu has the version, the license, Export Skill, and Copy Skill Install Prompt.
 - Ask an agent: copy the prompt, paste it to Claude Code or Codex, and it installs the Saowei skill and suggests what to clean. New commands `saowei advise` (read-only list) and `saowei skill`.

@@ -6,7 +6,7 @@ use saowei_core::inuse::InUse;
 use saowei_core::log::{self, Action};
 use saowei_core::rules::RuleSet;
 use saowei_core::scan::{self, Item, Report, Status};
-use saowei_core::{auto, fsx, history, keep, quarantine};
+use saowei_core::{auto, fsx, history, keep, quarantine, usage};
 use std::fs;
 use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
@@ -549,6 +549,27 @@ fn kept_things_are_never_cleaned() {
     ));
     assert!(keep::set(&lab.env, &repo, true).is_err());
     assert_eq!(fs::read_to_string(&file).unwrap(), "{坏的");
+}
+
+#[test]
+fn usage_counts_the_app_and_all_data_once() {
+    let lab = Lab::new(60);
+    let big = |p: &str, mb: usize| write(&lab.env.home.join(p), &"x".repeat(mb << 20));
+    big("Applications/Claude.app/x", 3);
+    big(".claude/projects/-a/1.jsonl", 2);
+    big(".claude/别的/y", 1);
+    big(".codex/x", 1);
+    big("work/我的项目/z", 5);
+    fs::hard_link(
+        lab.env.home.join(".claude/别的/y"),
+        lab.env.home.join(".claude/别的/y2"),
+    )
+    .unwrap();
+    let u = usage::measure(&lab.env, &lab.set, &lab.scan());
+    let names: Vec<_> = u.iter().map(|x| x.agent.as_str()).collect();
+    assert_eq!(names, ["claude", "codex"]);
+    assert_eq!((u[0].app >> 20, u[0].data >> 20), (3, 3));
+    assert_eq!((u[1].app, u[1].data >> 20), (0, 1));
 }
 
 #[test]

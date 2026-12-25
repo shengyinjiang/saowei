@@ -6,7 +6,7 @@ use saowei_core::clean::{self, Options, Outcome};
 use saowei_core::i18n::pick;
 use saowei_core::rules::RuleSet;
 use saowei_core::scan::{self, Report};
-use saowei_core::{Env, advise, auto, history, keep, log, quarantine};
+use saowei_core::{Env, advise, auto, history, keep, log, quarantine, usage};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::io::Write;
@@ -50,6 +50,8 @@ enum Request {
         id: String,
         on: bool,
     },
+    /// 每个 Agent 一共占多少。
+    Usage,
     Drag,
 }
 
@@ -324,6 +326,10 @@ impl Worker {
                 Err(e) => vec![error(e)],
             },
             Request::Drag => vec![],
+            Request::Usage => match &self.report {
+                Some(r) => vec![json!({"type": "usage", "data": usage::measure(&env, &self.set, r)})],
+                None => vec![],
+            },
             Request::Keep { id, on } => {
                 let Some(report) = &mut self.report else {
                     return vec![error(saowei_core::tr!("请先扫描", "Scan first"))];
