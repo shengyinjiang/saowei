@@ -106,6 +106,8 @@ window.saowei = {
     } else if (m.type === 'cleaned') {
       // 让进度条走到头，再换成结果。
       setTimeout(() => showResult(m.data), 350);
+    } else if (m.type === 'occupied') {
+      askElsewhere(m.data);
     } else if (m.type === 'disk') {
       if (state.report) { state.report.disk_free = m.free; render(); }
     } else if (m.type === 'notice' || m.type === 'error') {
@@ -352,6 +354,8 @@ function agentPage(id) {
   const inSpaces = (list) => { const paths = new Set(list.map((w) => w.path)); return state.report.items.filter((i) => paths.has(i.workspace)); };
   let all;
   let rows;
+  let projects = null;
+  let inside = 0;
   if (id === 'workspace') {
     all = inSpaces(spaces);
     rows = spaceRows(spaces, all, id);
@@ -362,23 +366,27 @@ function agentPage(id) {
     const own = spaces.filter((w) => !w.auto);
     const extra = inSpaces(own).filter((i) => ruleOf(i).agent !== id);
     if (own.length) {
-      const time = newestOf(extra) || Math.max(...own.map((w) => w.newest));
-      rows.push({ list: extra, time, node: () => branch(`projects-${id}`, {
-        date: days(time),
-        list: extra, icon: glyph('folders'), title: L(`用过的工作目录（${own.length} 个）`, `Projects it worked in (${own.length})`), total: sum(own, bytes),
+      inside = sum(extra.filter(idle), free);
+      projects = el('section', { className: 'apart' }, el('h2', {}, L('用过的项目', 'Projects it worked in')), el('p', { className: 'soft' }, L('这些是你的项目，不算在上面的总数里', 'These are your projects and are not part of the total above')), branch(`projects-${id}`, {
+        date: days(newestOf(extra) || Math.max(...own.map((w) => w.newest))),
+        list: extra, icon: glyph('folders'), title: L(`${own.length} 个项目`, own.length === 1 ? '1 project' : `${own.length} projects`), total: sum(own, bytes),
         note: L('这个 Agent 干过活的项目，里面能清的依赖、缓存、测试产物。', 'Projects this agent worked in, and the dependencies, caches and test output that can be cleaned there.'),
         body: () => spaceRows(own, extra, id),
-      }) });
+      }));
     }
     rows = rows.sort(inOrder((g) => groupOf(g.list), (g) => shownSum(g.list), (g) => g.time)).map((g) => g.node());
-    all = [...mine, ...extra];
+    all = mine;
   }
   return el('div', {},
     el('div', { className: 'head' }, icon(id), el('h1', {}, agentName(id)), el('span', { className: 'gap' }),
       grew > 100 * 2 ** 20 ? el('span', { className: 'chip', 'data-tip': `${L('新增', 'Added')}\n${L(`和 ${when(state.growth.since)} 比`, `Compared with ${when(state.growth.since)}`)}` }, glyph('trending-up'), size(grew)) : null,
-      el('span', { className: 'can', 'data-tip': L('现在能清', 'Cleanable now') }, size(sum(all.filter(idle), free))),
-      el('span', { className: 'soft', 'data-tip': id === 'workspace' ? L('一共占用', 'Total size') : L('清单里的内容一共占这么多\n它的全部占用在“占用”页', 'Total size of what is listed here\nEverything it takes is on the Usage page') }, size(id === 'workspace' ? agentSize(id) : sum(all, bytes)))),
-    hint(all), ...rows);
+      inside >= 2 ** 20 ? el('button', {
+        className: 'chip', 'data-tip': L('用过的项目里还能清这么多\n点一下去看', 'Also cleanable in the projects it worked in\nClick to see them'), 'aria-label': L(`用过的项目里还能清 ${size(inside)}`, `${size(inside)} cleanable in its projects`),
+        onclick: () => { state.listed.set(`projects-${id}`, 60); render(); document.querySelector('.apart')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); },
+      }, glyph('folders'), size(inside)) : null,
+      el('span', { className: 'figure' }, L('能清', 'Cleanable'), el('b', { className: 'can' }, size(sum(all.filter(idle), free)))),
+      el('span', { className: 'figure', 'data-tip': id === 'workspace' ? L('下面每个项目加起来，包括你的代码', 'All the projects below added up, including your code') : L('下面每一行加起来\n加上应用本身和其他数据，在“占用”页', 'All the rows below added up\nThe app itself and other data are on the Usage page') }, L('一共', 'Total'), el('b', {}, size(id === 'workspace' ? agentSize(id) : sum(all, bytes))))),
+    hint(all), ...rows, projects);
 }
 /* ── 排序：按大小或按时间，再点一次倒过来。所有列表共用一个选择 ── */
 const sorting = { by: 'size', back: false };
@@ -411,7 +419,7 @@ function sorter() {
 /** 列表顶上的一行：全选框，加一句话说明怎么用。 */
 function hint(list) {
   const good = list.filter(idle);
-  const picked = size(sum(list.filter((i) => cleanable(i) && state.picked.has(i.id)), free));
+  const picked = size(sum(pickedHere(), free));
   if (!good.length && list.some(active)) return el('div', { className: 'hint' }, el('span'), L('这些项目最近都用过，默认不勾', 'All of these were used recently, so none are checked'), el('span', { className: 'gap' }), L(`已选 ${picked}`, `${picked} selected`), sorter());
   if (!good.length) return el('div', { className: 'hint' }, el('span'), L('现在没有能清的，点一行可以看里面', 'Nothing can be cleaned right now. Click a row to look inside'), el('span', { className: 'gap' }), sorter());
   return el('div', { className: 'hint' }, el('label', {}, check(good, L('全选\n不包括最近用过的项目', 'Select all\nExcept recently used projects'), list), L('打勾的会被清理，点一行看里面有什么', 'Checked rows will be cleaned. Click a row to look inside')),
@@ -448,7 +456,8 @@ function branch(key, { list, guard, icon: lead, title, total, marks = [], date, 
         onclick: () => { state.listed.set(key, open ? 0 : 60); state.fresh = key; render(); },
       }, lead || el('span'), typeof title === 'string' ? el('span', tip ? { 'data-tip': tip } : {}, title) : title,
       el('span', { className: 'who' }, good.length ? null : whyNot(list), ...marks), el('span', { className: 'soft r' }, date || ''),
-      el('span', { className: 'r', 'data-tip': amount }, good.length ? el('b', { className: rest.length ? 'can' : '' }, size(can)) : el('span', { className: 'soft' }, size(total))),
+      el('span', { className: 'r', 'data-tip': amount }, good.length ? el('b', { className: rest.length ? 'can' : '' }, size(can)) : null),
+      el('span', { className: 'r soft', 'data-tip': amount }, size(total)),
       empty ? el('span') : glyph(open ? 'chevron-down' : 'chevron-right')), guard || null),
     open && !empty ? el('div', { className: `inside${state.fresh === key ? ' fresh' : ''}` }, note ? el('p', { className: 'what' }, note) : null, ...[body ? body() : itemList(key, list)].flat()) : null);
 }
@@ -713,6 +722,14 @@ function confirmPurge(list, title) {
   dialog(el('h2', {}, title), el('p', {}, L('删除后不能恢复，立刻腾出空间。', "This can't be undone. The space is freed right away.")),
     el('div', { className: 'buttons' }, el('button', { className: 'plain', onclick: close }, L('取消', 'Cancel')),
       el('button', { className: 'main', onclick: () => { close(); send({ cmd: 'purge', ids: ids(list) }); } }, L('彻底删除', 'Delete for good'))));
+}
+/** 原来的位置已经有新内容，问要不要另存到别处。不会覆盖新的内容。 */
+function askElsewhere(list) {
+  dialog(el('h2', {}, L(`有 ${items(list.length)}没放回：原来的位置已经有新内容`, `${items(list.length)} not put back: something new is already there`)),
+    el('ul', { className: 'places' }, ...list.map((x) => el('li', {}, glyph('folder'), pathText(x.from)))),
+    el('p', { className: 'soft' }, L('新内容不会被覆盖。可以选一个文件夹，把它们另存过去。', 'The new content is left alone. You can choose a folder and save these there instead.')),
+    el('div', { className: 'buttons' }, el('button', { className: 'plain', onclick: close }, L('留在暂存区', 'Keep in holding area')),
+      el('button', { className: 'main', onclick: () => { close(); send({ cmd: 'saveas', ids: ids(list) }); } }, L('另存到…', 'Save to…'))));
 }
 function stashPage() {
   const list = state.stash;

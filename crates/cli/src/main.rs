@@ -8,6 +8,7 @@ use saowei_core::rules::{Kind, RuleSet};
 use saowei_core::scan::{self, Report};
 use saowei_core::{advise, auto, history, log, quarantine, tr};
 use std::io::IsTerminal;
+use std::path::Path;
 use std::process::ExitCode;
 
 const HELP_ZH: &str = "扫尾：清理 AI Agent 留在 Mac 上的垃圾数据
@@ -21,7 +22,7 @@ const HELP_ZH: &str = "扫尾：清理 AI Agent 留在 Mac 上的垃圾数据
       --now                           \"放心清\"的内容不留 3 天，立刻删除
       --yes                           真正执行
   saowei stash                        查看暂存区
-  saowei stash restore <编号>         放回原处
+  saowei stash restore <编号> [文件夹]  放回原处；写了文件夹就另存到那里
   saowei stash empty --yes            清空暂存区，不能恢复
   saowei log                          清理记录：哪天动了什么
   saowei auto                         定时任务用：删除到期内容，再清一遍\"放心清\"
@@ -45,7 +46,7 @@ Usage:
       --now                           Delete Safe items now instead of holding them 3 days
       --yes                           Really do it
   saowei stash                        Show the holding area
-  saowei stash restore <id>           Put an item back
+  saowei stash restore <id> [folder]  Put an item back, or save it to a folder
   saowei stash empty --yes            Empty the holding area. Can't be undone
   saowei log                          Cleaning log: what was touched and when
   saowei auto                         For the schedule: delete expired items, then clean Safe items
@@ -459,6 +460,11 @@ fn do_stash(env: &Env, set: &RuleSet, f: &Flags) -> Result<(), String> {
                     local_stamp(e.at),
                     env.display(&e.from[0])
                 );
+            }
+        }
+        ["restore", id, dir] => {
+            for p in quarantine::restore_to(env, id, Path::new(dir))? {
+                println!("{}  {}", pick("已另存到", "Saved to"), p.display());
             }
         }
         ["restore", id] => {

@@ -9,6 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Added
 
 - Usage page: how much each agent takes in total, split into the app, its data, and what can be cleaned. Check an agent to clean its Safe items right there, and the numbers update afterwards.
+- When something new is already at the original place, a held item can be saved to another folder instead. Nothing is overwritten. Also `saowei stash restore <id> <folder>`.
 - Cleaning shows its progress: how many items are done, how much is cleaned, and what is being cleaned right now.
 - Sort any list and the Usage page by size or by time. Click again to reverse.
 - Saowei tells you when folders couldn't be scanned for lack of permission, and how to allow it.
@@ -19,6 +20,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Changed
 
 - Dependencies, caches and build output in projects you are using can now be checked by hand when you need the space. They are never selected by default, and daily cleaning skips them.
+- Every row shows both what can be cleaned and its total size, and the numbers at the top are the sum of the rows. Projects an agent worked in have their own section and no longer count toward the agent.
 - Rows that can't be cleaned right now say why in words.
 - The sidebar is solid instead of translucent.
 - `clean --yes` and `stash empty --yes` only work when a person runs them in a terminal. `saowei auto` only works when daily cleaning is on.

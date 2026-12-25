@@ -51,6 +51,16 @@ enum Request {
         id: String,
         on: bool,
     },
+    /// 原来的位置被占了，选个文件夹另存。
+    SaveAs {
+        ids: Vec<String>,
+    },
+    /// 选好文件夹之后由界面线程发出，网页里发不了。
+    #[serde(skip)]
+    RestoreTo {
+        ids: Vec<String>,
+        dir: PathBuf,
+    },
     /// 打开系统设置里的文件夹权限。
     Privacy,
     /// 每个 Agent 一共占多少。
@@ -76,6 +86,7 @@ fn main() {
     let proxy = events.create_proxy();
     let drag = events.create_proxy();
     let (tx, rx) = mpsc::channel::<Request>();
+    let work = tx.clone();
 
     // 所有文件操作排队在一个线程里做，界面不会卡，也不会同时清理两次。
     std::thread::spawn(move || {
@@ -123,6 +134,7 @@ fn main() {
             match serde_json::from_str::<Request>(msg.body()) {
                 // 拖动窗口要马上响应，不排队。
                 Ok(Request::Drag) => drop(drag.send_event(json!({"type": "drag"}))),
+                Ok(Request::SaveAs { ids }) => drop(drag.send_event(json!({"type": "saveas", "ids": ids}))),
                 Ok(req) => drop(tx.send(req)),
                 Err(_) => {}
             }
@@ -149,6 +161,24 @@ fn main() {
                 std::thread::spawn(move || {
                     if let Some(dir) = pollster::block_on(choose) {
                         let _ = done.send_event(export_skill(dir.path()));
+                    }
+                });
+            }
+            Event::UserEvent(e) if e["type"] == "saveas" => {
+                let mut choose = rfd::AsyncFileDialog::new()
+                    .set_parent(&window)
+                    .set_title(pick("另存到哪个文件夹", "Save to"));
+                // 演示时从演示文件夹选起，不碰真实文件。
+                if let Some(root) = std::env::var_os("SAOWEI_ROOT") {
+                    choose = choose.set_directory(PathBuf::from(root).join("home"));
+                }
+                let choose = choose.pick_folder();
+                let work = work.clone();
+                let ids: Vec<String> = serde_json::from_value(e["ids"].clone()).unwrap_or_default();
+                std::thread::spawn(move || {
+                    if let Some(dir) = pollster::block_on(choose) {
+                        let dir = dir.path().to_path_buf();
+                        let _ = work.send(Request::RestoreTo { ids, dir });
                     }
                 });
             }
@@ -409,17 +439,58 @@ impl Worker {
                     Ok(l) => l,
                     Err(e) => return vec![error(e)],
                 };
-                let mut errors: Vec<String> = ids
+                let (taken, ids): (Vec<String>, Vec<String>) =
+                    ids.into_iter().partition(|id| quarantine::occupied(&env, id));
+                let errors: Vec<String> = ids
                     .iter()
                     .filter_map(|id| quarantine::restore(&env, id).err())
                     .collect();
-                let last = match errors.pop() {
-                    None => notice(saowei_core::tr!("已放回 {} 项", "Put back {} items", ids.len())),
-                    Some(e) => error(saowei_core::tr!(
+                // 原来的位置有新内容的，问要不要另存。
+                let left: Vec<Value> = quarantine::list(&env)
+                    .iter()
+                    .filter(|e| taken.contains(&e.id))
+                    .map(|e| json!({"id": e.id, "from": e.from.first().map(|p| env.display(p))}))
+                    .collect();
+                let mut out = vec![stash(&env, &self.set)];
+                if let Some(e) = errors.last() {
+                    out.push(error(saowei_core::tr!(
                         "{} 项没放回：{e}",
                         "{} items not put back: {e}",
-                        errors.len() + 1
+                        errors.len()
+                    )));
+                } else if !ids.is_empty() {
+                    out.push(notice(saowei_core::tr!("已放回 {} 项", "Put back {} items", ids.len())));
+                }
+                if !left.is_empty() {
+                    out.push(json!({"type": "occupied", "data": left}));
+                }
+                out
+            }
+            // 选文件夹要在界面线程里弹窗，不会走到这里。
+            Request::SaveAs { .. } => vec![],
+            Request::RestoreTo { ids, dir } => {
+                let _lock = match auto::lock(&env) {
+                    Ok(l) => l,
+                    Err(e) => return vec![error(e)],
+                };
+                let mut saved = Vec::new();
+                let mut errors = Vec::new();
+                for id in &ids {
+                    match quarantine::restore_to(&env, id, &dir) {
+                        Ok(to) => saved.extend(to),
+                        Err(e) => errors.push(e),
+                    }
+                }
+                if let Some(p) = saved.first().filter(|_| !is_demo()) {
+                    let _ = Command::new("/usr/bin/open").arg("-R").arg(p).status();
+                }
+                let last = match errors.last() {
+                    Some(e) => error(saowei_core::tr!(
+                        "{} 项没另存：{e}",
+                        "{} items not saved: {e}",
+                        errors.len()
                     )),
+                    None => notice(saowei_core::tr!("已另存到 {}", "Saved to {}", env.display(&dir))),
                 };
                 vec![stash(&env, &self.set), last]
             }
