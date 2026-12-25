@@ -89,13 +89,12 @@ dialog h2 { font-size: var(--text); font-weight: 600; margin-bottom: 12px; }
 dialog { --name: 5.5em; } html[lang=en] dialog { --name: 9.5em; }
 dialog .note { margin: 14px 0; color: var(--warn); }
 .chip.warn { color: var(--warn); } .chip.warn:hover { text-decoration: underline; }
-dialog .places { list-style: none; padding: 0; margin: 0 0 12px; max-height: 200px; overflow-y: auto; } dialog .places li { display: flex; gap: 8px; align-items: center; min-height: 26px; } dialog .places .glyph { width: 15px; height: 15px; flex: none; color: var(--soft); } dialog .places .soft { font-size: var(--text-small); }
+dialog .places { list-style: none; padding: 0; margin: 0 0 12px; max-height: 208px; overflow-y: auto; scroll-snap-type: y mandatory; } dialog .places li { scroll-snap-align: start; display: flex; gap: 8px; align-items: center; min-height: 26px; } dialog .places .glyph { width: 15px; height: 15px; flex: none; color: var(--soft); } dialog .places .soft { font-size: var(--text-small); }
 dialog dl { display: grid; grid-template-columns: var(--name) 1fr; gap: 8px 14px; }
 dialog dt { font-weight: 600; } dialog dd { color: var(--soft); }
 dialog label { display: grid; grid-template-columns: var(--name) 1fr; gap: 0 14px; margin-top: 12px; }
 dialog label input[type=checkbox] { font: inherit; justify-self: end; margin-top: calc((1lh - 14px) / 2); }
 dialog .buttons { display: flex; justify-content: flex-end; gap: 10px; margin-top: 22px; }
-dialog .log { max-height: 180px; overflow-y: auto; margin-top: 14px; color: var(--soft); font-size: var(--text-small); padding: 0; list-style: none; word-break: break-all; }
 .empty { height: 100%; display: grid; place-items: center; color: var(--soft); } .empty > .glyph { width: 40px; height: 40px; }
 .blank { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; color: var(--soft); text-align: center; }
 .blank .glyph { width: 38px; height: 38px; margin-bottom: 12px; opacity: .6; } .blank b { color: var(--ink); font-weight: 600; }
@@ -162,7 +161,11 @@ dialog[open] { animation: pop .18s ease-out; }
 .inside .what { margin: 2px 0 8px 8px; font-size: var(--text-small); } .inside > .items { border: 0; margin: 0; padding: 0 8px; }
 /* 清理弹窗：三个画面同样大小，按钮钉在底部，中间放不下就滚动 */
 dialog.steady[open] { display: flex; flex-direction: column; box-sizing: border-box; } dialog.steady .body { flex: 1; min-height: 0; overflow-y: auto; } dialog.steady .buttons { padding-top: 16px; margin-top: 0; }
-dialog.steady .log { max-height: none; overflow: visible; }
+/* 没清掉的：上面的结果一直露着，只有这块列表滚动。每行 28px，正好露出三行，停下时对齐整行，不会露半行字 */
+dialog .left { margin: 14px 0 6px; font-weight: 600; }
+.missed { height: 84px; overflow-y: auto; scroll-snap-type: y mandatory; margin: 0; padding: 0 10px 0 0; list-style: none; font-size: var(--text-small); line-height: 28px; box-shadow: 0 -1px var(--line), 0 1px var(--line); }
+.missed li { scroll-snap-align: start; } .missed .why { color: var(--soft); word-break: break-word; }
+:is(.missed, .places)::-webkit-scrollbar { width: 6px; } :is(.missed, .places)::-webkit-scrollbar-thumb { background: var(--line); border-radius: 3px; }
 .working .done { width: 20px; height: 20px; margin: 0; stroke-width: 4; }
 /* 清理进度：数字和条在走，小刷子在扫，条上一直有光滑过 */
 .working { display: flex; align-items: center; gap: 10px; margin-bottom: 16px; } .working h2 { margin: 0; } .working .glyph { width: 20px; height: 20px; color: var(--blue); transform-origin: 80% 20%; animation: sweep 1.1s ease-in-out infinite; }
