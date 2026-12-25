@@ -23,7 +23,7 @@ Saowei moves and deletes files, so these matter most:
 - getting past the protected list, or following a symbolic link to another place
 - cleaning files that are in use or changed after the scan
 - making the app load outside content or run commands it shouldn't
-- any network connection or data leaving the Mac
+- any network connection other than Check for Updates, or any data leaving the Mac
 
 If a rule is simply too aggressive and cleans something useful from a folder it names, that is a bug. Use the bug report form, unless making it public would put people's data at risk.
 
@@ -56,7 +56,7 @@ Only the latest code on `main` gets fixes. There are no releases yet.
 - 绕过保护名单，或顺着符号链接动到了别的地方
 - 清掉了正在用的，或扫描之后又改动过的文件
 - 让应用加载外部内容，或运行不该运行的命令
-- 任何联网行为，或数据离开这台 Mac
+- “检查更新”以外的任何联网行为，或数据离开这台 Mac
 
 如果只是规则太激进，在它写明的目录里清掉了有用的东西，那是普通问题，请用 Issue 里的问题报告表单；公开后会让别人的数据有风险的除外。
 

@@ -43,10 +43,7 @@ fn settings() -> Option<PathBuf> {
 
 /// 你选的语言：system（跟随系统）、zh 或 en。
 pub fn choice() -> String {
-    settings()
-        .and_then(|p| fs::read(p).ok())
-        .and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok())
-        .and_then(|v| v["lang"].as_str().map(str::to_owned))
+    saved("lang")
         .filter(|l| l == "zh" || l == "en")
         .unwrap_or_else(|| "system".to_owned())
 }
@@ -59,12 +56,47 @@ pub fn set_choice(lang: &str) -> Result<(), String> {
             "The language must be system, zh or en"
         ));
     }
-    let path = settings().ok_or_else(|| crate::tr!("找不到用户目录", "Can't find your home folder"))?;
-    fs::create_dir_all(path.parent().unwrap_or(&path))
-        .and_then(|()| fs::write(&path, serde_json::json!({ "lang": lang }).to_string()))
-        .map_err(|e| crate::tr!("设置没存成：{e}", "Couldn't save the setting: {e}"))?;
+    save("lang", lang)?;
     init();
     Ok(())
+}
+
+/// 外观：system（跟随系统）、light（浅色）或 dark（深色）。
+pub fn look() -> String {
+    saved("look")
+        .filter(|l| l == "light" || l == "dark")
+        .unwrap_or_else(|| "system".to_owned())
+}
+
+pub fn set_look(look: &str) -> Result<(), String> {
+    if !["system", "light", "dark"].contains(&look) {
+        return Err(crate::tr!(
+            "外观只能是 system、light 或 dark",
+            "The appearance must be system, light or dark"
+        ));
+    }
+    save("look", look)
+}
+
+fn all_saved() -> serde_json::Map<String, serde_json::Value> {
+    settings()
+        .and_then(|p| fs::read(p).ok())
+        .and_then(|b| serde_json::from_slice(&b).ok())
+        .unwrap_or_default()
+}
+
+fn saved(name: &str) -> Option<String> {
+    all_saved().get(name)?.as_str().map(str::to_owned)
+}
+
+/// 只改一项，别的设置留着。
+fn save(name: &str, value: &str) -> Result<(), String> {
+    let path = settings().ok_or_else(|| crate::tr!("找不到用户目录", "Can't find your home folder"))?;
+    let mut all = all_saved();
+    all.insert(name.to_owned(), value.into());
+    fs::create_dir_all(path.parent().unwrap_or(&path))
+        .and_then(|()| fs::write(&path, serde_json::Value::from(all).to_string()))
+        .map_err(|e| crate::tr!("设置没存成：{e}", "Couldn't save the setting: {e}"))
 }
 
 /// 两种语言里选一个。

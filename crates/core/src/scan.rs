@@ -13,8 +13,6 @@ use serde::Serialize;
 use std::cmp::Ordering;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
-use std::sync::atomic::{AtomicUsize, Ordering as Atomic};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "kind", content = "text", rename_all = "snake_case")]
@@ -187,13 +185,15 @@ struct Found {
 }
 
 /// 第几条规则、路径、同名目录，以及所在的项目和它最近一次改动。
-type Job = (usize, PathBuf, Vec<PathBuf>, Option<(PathBuf, i64)>);
+type Job = (usize, PathBuf, Vec<PathBuf>, Option<(PathBuf, i64, Usage)>);
 
 fn collect(env: &Env, set: &RuleSet) -> (Vec<Found>, Vec<Workspace>) {
+    let rules: Vec<(usize, &Rule)> = set.rules.iter().enumerate().collect();
+    let matched = fsx::together(&rules, |(_, rule)| matches(env, rule));
     let mut jobs: Vec<Job> = Vec::new();
     let mut auto = Vec::new();
-    for (i, rule) in set.rules.iter().enumerate() {
-        for path in matches(env, rule) {
+    for ((i, rule), paths) in rules.iter().zip(matched) {
+        for path in paths {
             if rule.auto_workspace {
                 auto.push((path.clone(), rule.agent.clone()));
             }
@@ -203,41 +203,38 @@ fn collect(env: &Env, set: &RuleSet) -> (Vec<Found>, Vec<Workspace>) {
             } else {
                 Vec::new()
             };
-            jobs.push((i, path, extra, None));
+            jobs.push((*i, path, extra, None));
         }
     }
-    let (workspaces, left) = workspace::scan(env, set, &auto);
-    jobs.extend(
-        left.into_iter()
-            .map(|l| (l.rule, l.path, Vec::new(), Some((l.project, l.project_newest)))),
-    );
-    let next = AtomicUsize::new(0);
-    let done = Mutex::new(Vec::with_capacity(jobs.len()));
-    std::thread::scope(|s| {
-        for _ in 0..4 {
-            s.spawn(|| {
-                while let Some((i, path, extra, project)) = jobs.get(next.fetch_add(1, Atomic::Relaxed)) {
-                    let rule = &set.rules[*i];
-                    let mut usage = fsx::measure(path);
-                    extra.iter().for_each(|p| usage.add(fsx::measure(p)));
-                    if let Some((_, newest)) = project {
-                        usage.newest = usage.newest.max(*newest);
-                    }
-                    let found = Found {
-                        rule: *i,
-                        path: path.clone(),
-                        extra: extra.clone(),
-                        project: project.as_ref().map(|p| p.0.clone()),
-                        usage,
-                        outcomes: rule.rescue.then(|| rescue::find(path)).filter(|o| o.count > 0),
-                        blocker: (rule.kind == Kind::Worktree).then(|| worktree::blocker(path)).flatten(),
-                    };
-                    done.lock().unwrap().push(found);
-                }
-            });
+    let look = |(i, path, extra, project): &Job| {
+        let rule = &set.rules[*i];
+        let mut usage = project.as_ref().map_or_else(|| fsx::measure(path), |p| p.2);
+        extra.iter().for_each(|p| usage.add(fsx::measure(p)));
+        if let Some((_, newest, _)) = project {
+            usage.newest = usage.newest.max(*newest);
         }
+        Found {
+            rule: *i,
+            path: path.clone(),
+            extra: extra.clone(),
+            project: project.as_ref().map(|p| p.0.clone()),
+            usage,
+            outcomes: rule.rescue.then(|| rescue::find(path)).filter(|o| o.count > 0),
+            blocker: (rule.kind == Kind::Worktree).then(|| worktree::blocker(path)).flatten(),
+        }
+    };
+    // 项目和别的内容同时扫。
+    let (mut found, workspaces) = std::thread::scope(|s| {
+        let others = s.spawn(|| fsx::together(&jobs, look));
+        let (workspaces, left) = workspace::scan(env, set, &auto);
+        let left: Vec<Job> = left
+            .into_iter()
+            .map(|l| (l.rule, l.path, Vec::new(), Some((l.project, l.project_newest, l.usage))))
+            .collect();
+        let mut found = others.join().unwrap_or_else(|e| std::panic::resume_unwind(e));
+        found.extend(fsx::together(&left, look));
+        (found, workspaces)
     });
-    let mut found = done.into_inner().unwrap();
     found.sort_by(|a, b| {
         a.rule
             .cmp(&b.rule)

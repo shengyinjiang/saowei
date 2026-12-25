@@ -47,6 +47,12 @@ Everything is checked once during the scan, and each item is checked again just 
 
 The interface can only pass item IDs to the core, never paths.
 
+## Something to see right away
+
+- **The last results come first.** What was last sent to the interface is kept in the `上次结果` folder and shown on launch, while a new scan runs in the background. The Clean button stays off until it finishes, so nothing is cleaned based on old results. Results from another version or language aren't used.
+- **The Apps page doesn't wait for the scan.** It has its own thread. Both sides take the same lock before touching files.
+- **Scanning has to be quick.** `getattrlistbulk` asks macOS about a whole folder at once. Each folder is measured only once. `git ls-files` finds folders that aren't in Git, not `git status`. At most 4 threads run, because more get in each other's way.
+
 ## Uninstalling apps
 
 - **What is listed:** apps in `/Applications` and `~/Applications`. Apple's own apps and Saowei aren't listed.
@@ -103,7 +109,7 @@ Saowei is Mac-only, so it follows Apple's own design.
 - **One list, two actions.** Checking a row means it will be cleaned, and clicking a row opens it. There is nothing else to learn. Each category is a row. The projects an agent worked in are one of those rows too: open it to see the projects, and open a project to see what can be cleaned inside. Things that can't be cleaned have no checkbox, and a small icon explains why. An earlier version had a row of tiles above a list, so people had to choose twice and couldn't tell which choice counted.
 - **You can tell what's clickable.** The pointer turns into a hand, and controls respond to both hover and press. Animation is limited to a few places: the number counts up after a scan, the main button gently pulses, lists unfold, and a checkmark is drawn when cleaning finishes. These use the animation built into the system's browser engine, without Lottie, and all of them are off when Reduce Motion is on in macOS.
 - **The sidebar has one dimension: what to clean.** Overview, Apps and Agent, with Held and Settings at the bottom. An earlier version lined up usage, projects, every agent and the log side by side. They were different kinds of things and hard to understand. Now the Agent page has one row per agent, plus one each for projects and shared caches. Click a row for details. The log is on the same page as held items, and the cleaning list is in the Saowei menu.
-- **The overview has just one number and one button.** Below them it shows how much of that comes from agents and how much from projects. Click either one to go there. Below that is a button to scan again. Language and daily cleaning are in Settings.
+- **The overview has just one number and one button.** Below them it shows how much of that comes from agents and how much from projects. Click either one to go there. Below that is a button to scan again. Language, appearance, daily cleaning and the update check are in Settings.
 
 ## Languages
 

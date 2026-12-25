@@ -14,8 +14,6 @@ use std::fs;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::sync::Mutex;
-use std::sync::atomic::{AtomicUsize, Ordering};
 
 /// 记录和暂存区里用的编号。
 pub const RULE: &str = "app";
@@ -76,26 +74,18 @@ pub struct App {
 /// 装着的全部应用，量好大小。只读。
 pub fn list(env: &Env) -> Vec<App> {
     let mut all = find(env);
-    let jobs: Vec<Mutex<&mut App>> = all.iter_mut().map(Mutex::new).collect();
-    let next = AtomicUsize::new(0);
-    std::thread::scope(|s| {
-        for _ in 0..8 {
-            s.spawn(|| {
-                while let Some(job) = jobs.get(next.fetch_add(1, Ordering::Relaxed)) {
-                    let mut app = job.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-                    for p in &mut app.parts {
-                        let u = fsx::measure(&p.path);
-                        // 应用运行时，系统会给它做一份共享的副本，这时算出来几乎腾不出空间。
-                        // 卸载前一定要先退出，副本随之消失，所以应用本身按占用算。
-                        let bytes = if p.kind == Kind::App { u.bytes } else { u.reclaim };
-                        (p.bytes, p.files, p.partial) = (bytes, u.files, u.unreadable > 0);
-                    }
-                    app.bytes = app.parts.iter().map(|p| p.bytes).sum();
-                }
-            });
-        }
+    let sizes = fsx::together(&all, |app| {
+        app.parts.iter().map(|p| fsx::measure(&p.path)).collect::<Vec<_>>()
     });
-    drop(jobs);
+    for (app, sizes) in all.iter_mut().zip(sizes) {
+        for (p, u) in app.parts.iter_mut().zip(sizes) {
+            // 应用运行时，系统会给它做一份共享的副本，这时算出来几乎腾不出空间。
+            // 卸载前一定要先退出，副本随之消失，所以应用本身按占用算。
+            let bytes = if p.kind == Kind::App { u.bytes } else { u.reclaim };
+            (p.bytes, p.files, p.partial) = (bytes, u.files, u.unreadable > 0);
+        }
+        app.bytes = app.parts.iter().map(|p| p.bytes).sum();
+    }
     let paths: Vec<PathBuf> = all.iter().map(|a| a.path.clone()).collect();
     for (app, used) in all.iter_mut().zip(ask(&paths, "kMDItemLastUsedDate")) {
         app.used = used.and_then(|s| parse_date(&s)).or_else(|| settings_changed(app));
@@ -121,26 +111,14 @@ fn find(env: &Env) -> Vec<App> {
     let lib = Library::open(env);
     // 名字用访达里显示的，比如 WeChat.app 显示成"微信"。
     let shown = ask(&bundles, "kMDItemDisplayName");
-    let next = AtomicUsize::new(0);
-    let found: Mutex<Vec<(usize, App)>> = Mutex::default();
-    std::thread::scope(|s| {
-        for _ in 0..8 {
-            s.spawn(|| {
-                loop {
-                    let n = next.fetch_add(1, Ordering::Relaxed);
-                    let Some(p) = bundles.get(n) else { break };
-                    let shown = shown[n].as_deref().map(|s| s.trim_end_matches(".app"));
-                    if let Some(app) = read(env, &lib, p.clone(), shown) {
-                        let mut all = found.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-                        all.push((n, app));
-                    }
-                }
-            });
-        }
-    });
-    let mut found = found.into_inner().unwrap_or_else(std::sync::PoisonError::into_inner);
-    found.sort_by_key(|(n, _)| *n);
-    let mut all: Vec<App> = found.into_iter().map(|(_, app)| app).collect();
+    let named: Vec<(&PathBuf, Option<String>)> = bundles.iter().zip(shown).collect();
+    let mut all: Vec<App> = fsx::together(&named, |(p, shown)| {
+        let shown = shown.as_deref().map(|s| s.trim_end_matches(".app"));
+        read(env, &lib, (*p).clone(), shown)
+    })
+    .into_iter()
+    .flatten()
+    .collect();
     // 同一个位置有两个应用认领，就谁都不算，免得卸一个伤了另一个。
     // 一个应用的文件夹里装着另一个应用的，外面那个也不算。
     let mut claims: HashMap<PathBuf, usize> = HashMap::new();

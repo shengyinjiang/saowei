@@ -9,9 +9,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Added
 
 - Uninstall apps: see every app, how much it takes and when you last used it. Open a row to see its data, caches, logs and settings, and check what to remove. Everything goes to the holding area first and can be put back. Apps that need an administrator password are supported too. When macOS doesn't let Saowei read an app's data, the page says so and takes you to the setting.
+- Appearance in Settings: follow macOS, light or dark.
+- Check for updates, in Settings and in the Saowei menu. Saowei goes online only when you click it.
 
 ### Changed
 
+- Saowei opens with the last results right away and updates them in the background. Scanning is also more than twice as fast, and the Apps page no longer waits for it.
+- The button on the Apps page says whether it uninstalls or only clears data.
 - A simpler sidebar: Overview, Apps and Agent, with Held and Settings at the bottom. Every agent, your projects and shared caches are rows on the Agent page. The log is on the Held page, and the cleaning list is in the Saowei menu.
 - Language and daily cleaning moved from the overview to Settings.
 - Saowei no longer shows whether an app is open.

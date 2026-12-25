@@ -6,7 +6,6 @@ use crate::rules::{Agent, RuleSet};
 use crate::scan::{self, Report};
 use serde::Serialize;
 use std::collections::HashSet;
-use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 
 #[derive(Debug, Clone, Serialize)]
@@ -68,10 +67,10 @@ fn size(paths: &[impl AsRef<Path>]) -> (u64, bool) {
     let mut bytes = 0;
     let mut partial = false;
     for p in paths {
-        let unread = fsx::walk(p.as_ref(), &mut |_, m| {
+        let unread = fsx::each(p.as_ref(), &mut |e| {
             // 硬链接的同一个文件只算一次。
-            if m.is_dir() || m.nlink() < 2 || seen.insert((m.dev(), m.ino())) {
-                bytes += m.blocks() * 512;
+            if e.links < 2 || seen.insert(e.ino) {
+                bytes += e.bytes;
             }
         });
         partial |= unread > 0;
