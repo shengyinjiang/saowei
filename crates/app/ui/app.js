@@ -447,6 +447,8 @@ function renderFoot() {
 function dialog(...kids) {
   $('dialog').replaceChildren(...kids.filter(Boolean));
   if (!$('dialog').open) $('dialog').showModal();
+  // 焦点放在“取消”上，不要一打开就圈住第一个勾选框。
+  $('dialog').querySelector('.plain, .main')?.focus();
 }
 const close = () => $('dialog').close();
 

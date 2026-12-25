@@ -112,9 +112,12 @@ section { margin-top: 28px; } section > h2 { font-size: 13px; font-weight: 600; 
 dialog { margin: auto; width: 440px; border: 0; border-radius: 12px; padding: 22px 24px 18px; background: light-dark(#f6f6f6, #2c2c2e); color: var(--ink); box-shadow: 0 0 0 .5px rgb(0 0 0 / .2), 0 24px 60px rgb(0 0 0 / .35); }
 dialog::backdrop { background: rgb(0 0 0 / .22); }
 dialog h2 { font-size: 13px; font-weight: 700; margin-bottom: 12px; }
-dialog dl { display: grid; grid-template-columns: auto 1fr; gap: 8px 16px; }
+/* 弹窗里的说明和勾选项共用两列：左边是名称或勾选框，右边是文字 */
+dialog { --name: 5.5em; } html[lang=en] dialog { --name: 9.5em; }
+dialog dl { display: grid; grid-template-columns: var(--name) 1fr; gap: 8px 14px; }
 dialog dt { font-weight: 500; } dialog dd { color: var(--soft); }
-dialog label { display: flex; gap: 10px; margin-top: 16px; }
+dialog label { display: grid; grid-template-columns: var(--name) 1fr; gap: 0 14px; margin-top: 12px; }
+dialog label input[type=checkbox] { font: inherit; justify-self: end; margin-top: calc((1lh - 14px) / 2); }
 dialog .buttons { display: flex; justify-content: flex-end; gap: 10px; margin-top: 22px; }
 dialog .log { max-height: 180px; overflow-y: auto; margin-top: 14px; color: var(--soft); font-size: 12px; padding: 0; list-style: none; word-break: break-all; }
 .empty { height: 100%; display: grid; place-items: center; color: var(--soft); } .empty > .glyph { width: 40px; height: 40px; }
