@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- The confirmation window keeps its size when "delete right away" is checked, and its text is shorter.
 - Lingma shows its own logo instead of a generic code icon.
 
 ## [26.1225.1] - 2026-12-25

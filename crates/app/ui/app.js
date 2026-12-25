@@ -475,37 +475,41 @@ function confirmClean() {
   const tree = (i) => i.rule.endsWith('worktree');
   const soon = list.filter((i) => !i.quarantine && !tree(i));
   const parts = [
-    [L('暂存 3 天', 'Hold 3 days'), soon, L('期间能放回原处，到期自动删除，那时才腾出空间。', 'They can be put back during that time. They are deleted when it ends, and only then is the space freed.')],
+    [L('暂存 3 天', 'Hold 3 days'), soon, L('期间能放回，到期自动删除。', 'Can be put back until then.')],
     [L('移除工作树', 'Remove worktrees'), list.filter(tree), L('目录删掉，分支保留，能重新检出。', 'The folder is removed and the branch is kept, so you can check it out again.')],
     [L('移到暂存区', 'Hold until emptied'), list.filter((i) => i.quarantine), L('一直留着，直到你自己清空。', 'They stay until you empty the holding area yourself.')],
   ].filter(([, l]) => l.length);
   const found = sum(list, (i) => i.outcomes?.count || 0);
   const keep = el('input', { type: 'checkbox', checked: true });
-  // 勾上"立刻删除"后，上面的说明和按钮跟着变，不能还写着暂存 3 天。
+  // 勾上"立刻删除"后，上面的说明和按钮跟着变。两种文字叠在同一格里，格子按大的算，窗口大小不会跳。
+  const swaps = [];
+  const swap = (a, b) => {
+    const box = el('span', { className: 'swap' }, el('span', {}, a), el('span', { className: 'danger' }, b));
+    swaps.push(box);
+    return box;
+  };
   const now = el('input', {
     type: 'checkbox', onchange: () => {
-      const row = rows[0];
-      row[0].textContent = now.checked ? L('立刻删除', 'Delete now') : parts[0][0];
-      row[1].textContent = now.checked ? L(`${items(soon.length)}，${size(sum(soon, free))}。不能恢复，马上腾出空间。`, `${items(soon.length)}, ${size(sum(soon, free))}. This can't be undone. The space is freed right away.`) : detail(parts[0]);
-      row.forEach((x) => x.classList.toggle('danger', now.checked));
-      go.textContent = now.checked ? L('删除', 'Delete') : L('清理', 'Clean');
+      swaps.forEach((x) => x.classList.toggle('on', now.checked));
       go.classList.toggle('bad', now.checked);
     },
   });
-  const detail = ([, l, d]) => L(`${items(l.length)}，${size(sum(l, free))}。${d}`, `${items(l.length)}, ${size(sum(l, free))}. ${d}`);
-  const rows = parts.map((x) => [el('dt', {}, x[0]), el('dd', {}, detail(x))]);
+  const line = (l, d) => L(`${items(l.length)}，${size(sum(l, free))}。${d}`, `${items(l.length)}, ${size(sum(l, free))}. ${d}`);
+  const rows = parts.map(([name, l, d]) => (l === soon
+    ? [el('dt', {}, swap(name, L('立刻删除', 'Delete now'))), el('dd', {}, swap(line(l, d), line(l, L('马上腾出空间，不能放回。', "Can't be put back."))))]
+    : [el('dt', {}, name), el('dd', {}, line(l, d))]));
   const total = size(sum(list, free));
   const go = el('button', {
         className: 'main', onclick: () => {
           dialog(el('h2', {}, L('正在清理', 'Cleaning')), el('p', {}, L('动手前会把每一项再检查一遍，请先不要关闭窗口。', 'Every item is checked again before it is touched. Keep this window open.')));
           send({ cmd: 'clean', ids: list.map((i) => i.id), rescue: found > 0 && keep.checked, now: now.checked });
         },
-      }, L('清理', 'Clean'));
+      }, swap(L('清理', 'Clean'), L('删除', 'Delete')));
   dialog(
     el('h2', {}, L(`清理 ${items(list.length)}，共 ${total}`, `Clean ${items(list.length)}, ${total}`)),
     el('dl', {}, ...rows.flat()),
     found ? el('label', {}, keep, el('span', {}, L(`先把里面的 ${found} 个成果（报告、视频、文档）复制到“扫尾存档”文件夹`, `First copy the ${found} files of your work inside (reports, videos, documents) to the “Saowei Archive” folder`))) : null,
-    soon.length ? el('label', {}, now, el('span', {}, L(`急着用空间：${size(sum(soon, free))} 不留 3 天，立刻删除，不能恢复`, `Need the space now: delete ${size(sum(soon, free))} right away instead of holding it. This can't be undone`))) : null,
+    soon.length ? el('label', {}, now, el('span', {}, L('急着用空间：不留 3 天，立刻删除，不能恢复', "Delete right away to free the space now. This can't be undone"))) : null,
     el('div', { className: 'buttons' },
       el('button', { className: 'plain', onclick: close }, L('取消', 'Cancel')),
       go),
