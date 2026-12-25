@@ -8,7 +8,7 @@ Saowei deletes people's files, so being careful matters more than freeing more s
 
 ## Set up
 
-You need macOS 14 or later, Rust 1.92 or later, and Apple's command-line tools (`xcode-select --install`).
+You need macOS 14.5 or later, Rust 1.92 or later, and Apple's command-line tools (`xcode-select --install`).
 
 ```bash
 cargo build --workspace
@@ -130,7 +130,7 @@ Report security problems privately, as described in [SECURITY.md](SECURITY.md).
 
 ## 搭环境
 
-需要 macOS 14 以上、Rust 1.92 以上，以及 Xcode 命令行工具（`xcode-select --install`）。
+需要 macOS 14.5 以上、Rust 1.92 以上，以及 Xcode 命令行工具（`xcode-select --install`）。
 
 ```bash
 cargo build --workspace

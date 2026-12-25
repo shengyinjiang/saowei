@@ -7,12 +7,14 @@ on:
   pull_request:
     paths:
       - .github/workflows/release.yml
+      - .github/RELEASE_NOTES.md
       - scripts/package.sh
       - scripts/render-icon.swift
       - assets/icon.svg
 
+# 发到 Releases 页面需要写权限
 permissions:
-  contents: read
+  contents: write
 
 env:
   CARGO_TERM_COLOR: always
@@ -35,16 +37,27 @@ jobs:
         run: |
           rustup toolchain install stable --profile minimal
           rustup default stable
+          rustup target add aarch64-apple-darwin x86_64-apple-darwin
       - uses: Swatinem/rust-cache@v2
       # 只做临时签名，没有正式签名和公证
-      - run: scripts/package.sh
-      - name: 打成 zip
+      - name: 打包，同时支持 Apple 芯片和 Intel
+        run: UNIVERSAL=1 DMG=1 scripts/package.sh
+      - name: 检查安装包
         run: |
           codesign --verify --deep --strict "dist/扫尾.app"
-          # ditto 会保留可执行权限和签名
-          ditto -c -k --sequesterRsrc --keepParent "dist/扫尾.app" "dist/saowei-macos-$(uname -m).zip"
+          lipo "dist/扫尾.app/Contents/MacOS/saowei-app" -verify_arch arm64 x86_64
+          hdiutil verify -quiet dist/*.dmg
       - uses: actions/upload-artifact@v7
         with:
           name: saowei-macos
-          path: dist/*.zip
+          path: |
+            dist/*.dmg
+            dist/*.sha256
           if-no-files-found: error
+      - name: 发到 Releases 页面
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/*.dmg dist/*.sha256 \
+            --title "扫尾 Saowei ${GITHUB_REF_NAME#v}" --notes-file .github/RELEASE_NOTES.md

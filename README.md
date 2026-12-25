@@ -6,16 +6,24 @@ Saowei (扫尾, "tidying up at the end") cleans up what AI agents leave behind o
 
 It answers three questions: which agent is using the space, what can go, and how much was added since yesterday.
 
-Saowei is a small Mac app plus a command-line tool, written in Rust. It needs macOS 14 or later. The interface is in English and Simplified Chinese.
+Saowei is a small Mac app plus a command-line tool, written in Rust. It needs macOS 14.5 or later. The interface is in English and Simplified Chinese.
 
 ## Status
 
 This is version 0.1, an early release. Please read this before you use it:
 
 - It has only been used on the author's own Mac.
-- There is no download yet. You build it yourself.
 - The app isn't signed with an Apple developer certificate or notarized.
 - It moves and deletes files. Preview first, and keep a backup of anything you can't lose.
+
+## Install
+
+1. Download `Saowei-<version>.dmg` from [Releases](https://github.com/shengyinjiang/saowei/releases/latest) and open it.
+2. Drag Saowei into the Applications folder next to it.
+3. The first time you open it, macOS says it can't verify the developer. Open System Settings → Privacy & Security, scroll to the message about Saowei, and click Open Anyway. You only do this once.
+4. On the first scan, macOS asks whether Saowei may access your Documents folder. Some agents create workspaces there, and they only show up if you allow it.
+
+Runs on Apple silicon and Intel Macs with macOS 14.5 or later. You can also [build it yourself](#build).
 
 ## What it covers
 

@@ -4,7 +4,7 @@ All notable changes to Saowei are recorded here.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.1.0] - Unreleased
+## [0.1.0] - 2026-12-25
 
 The first version.
 
@@ -24,4 +24,5 @@ The first version.
 - Command-line tool `saowei` with `scan`, `clean`, `stash`, `log`, `auto`, `growth`, `rules` and `lang`.
 - Simplified Chinese and English throughout. Follows the system language, or can be set in the app or with `saowei lang`.
 - `scripts/demo-data.sh`, which creates made-up data for trying Saowei without touching real files.
+- Installer: a `.dmg` for Apple silicon and Intel Macs, built and published to Releases when a version tag is pushed.
 - MIT License and contributor documents.
