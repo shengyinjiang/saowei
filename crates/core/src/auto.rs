@@ -16,7 +16,10 @@ const MINUTE: u32 = 30;
 
 #[derive(Debug)]
 pub enum Outcome {
-    Done { summary: Box<Summary>, expired: u64 },
+    Done {
+        summary: Box<Summary>,
+        expired: u64,
+    },
     TooMuch(u64),
     /// 没查到哪些文件正在用，这次跳过。
     Unknown,
@@ -36,25 +39,44 @@ pub fn run(env: &Env, set: &RuleSet) -> Result<Outcome, String> {
         return Ok(Outcome::TooMuch(total));
     }
     let ids: Vec<String> = picked.iter().map(|i| i.id.clone()).collect();
-    let opts = Options { rescue: false, now: false, auto: true };
-    Ok(Outcome::Done { summary: Box::new(clean::run(env, &report, &ids, &opts)), expired })
+    let opts = Options {
+        rescue: false,
+        now: false,
+        auto: true,
+    };
+    Ok(Outcome::Done {
+        summary: Box::new(clean::run(env, &report, &ids, &opts)),
+        expired,
+    })
 }
 
 /// 同一时间只允许一个扫尾动文件。返回的文件关闭时自动解锁。
 pub fn lock(env: &Env) -> Result<fs::File, String> {
-    fs::create_dir_all(&env.data_dir).map_err(|e| crate::tr!("建不了数据目录：{e}", "Can't create the data folder: {e}"))?;
+    fs::create_dir_all(&env.data_dir)
+        .map_err(|e| crate::tr!("建不了数据目录：{e}", "Can't create the data folder: {e}"))?;
     let f = fs::File::create(env.data_dir.join("运行中.lock")).map_err(|e| format!("锁文件打不开：{e}"))?;
-    f.try_lock().map_err(|_| crate::tr!("扫尾正在另一处清理，等它做完再试", "Saowei is cleaning somewhere else. Try again when it finishes."))?;
+    f.try_lock().map_err(|_| {
+        crate::tr!(
+            "扫尾正在另一处清理，等它做完再试",
+            "Saowei is cleaning somewhere else. Try again when it finishes."
+        )
+    })?;
     Ok(f)
 }
 
 /// 手动清过一次，才能打开自动清理。
 pub fn allowed(env: &Env) -> bool {
-    log::load(env).iter().any(|r| !r.auto && matches!(r.action, Action::Stashed | Action::Deleted))
+    log::load(env)
+        .iter()
+        .any(|r| !r.auto && matches!(r.action, Action::Stashed | Action::Deleted))
 }
 
 fn label() -> &'static str {
-    if is_demo() { "app.saowei.mac.auto.demo" } else { "app.saowei.mac.auto" }
+    if is_demo() {
+        "app.saowei.mac.auto.demo"
+    } else {
+        "app.saowei.mac.auto"
+    }
 }
 
 fn is_demo() -> bool {
@@ -72,10 +94,16 @@ pub fn enabled(env: &Env, program: &Path) -> bool {
 
 pub fn enable(env: &Env, program: &Path) -> Result<(), String> {
     if !allowed(env) {
-        return Err(crate::tr!("请先手动清理一次，确认没有误删，再打开自动清理", "Clean once by hand first and check nothing was removed by mistake. Then you can turn on daily cleaning."));
+        return Err(crate::tr!(
+            "请先手动清理一次，确认没有误删，再打开自动清理",
+            "Clean once by hand first and check nothing was removed by mistake. Then you can turn on daily cleaning."
+        ));
     }
     if !program.is_file() {
-        return Err(crate::tr!("找不到命令行程序，请用打包好的扫尾打开", "Can't find the command-line tool. Open the packaged Saowei app instead."));
+        return Err(crate::tr!(
+            "找不到命令行程序，请用打包好的扫尾打开",
+            "Can't find the command-line tool. Open the packaged Saowei app instead."
+        ));
     }
     let path = plist_path(env);
     let _ = launchctl(&["bootout", &format!("{}/{}", domain(), label())]);
@@ -90,7 +118,9 @@ pub fn enable(env: &Env, program: &Path) -> Result<(), String> {
 pub fn disable(env: &Env) -> Result<(), String> {
     let _ = launchctl(&["bootout", &format!("{}/{}", domain(), label())]);
     match fs::remove_file(plist_path(env)) {
-        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(crate::tr!("定时任务没删掉：{e}", "Couldn't remove the schedule: {e}")),
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+            Err(crate::tr!("定时任务没删掉：{e}", "Couldn't remove the schedule: {e}"))
+        }
         _ => Ok(()),
     }
 }
@@ -100,23 +130,38 @@ fn domain() -> String {
 }
 
 fn launchctl(args: &[&str]) -> Result<(), String> {
-    let out = Command::new("/bin/launchctl").args(args).output().map_err(|e| format!("launchctl 没运行起来：{e}"))?;
+    let out = Command::new("/bin/launchctl")
+        .args(args)
+        .output()
+        .map_err(|e| format!("launchctl 没运行起来：{e}"))?;
     if out.status.success() {
         Ok(())
     } else {
-        Err(crate::tr!("系统没有接受定时任务：{}", "macOS rejected the schedule: {}", String::from_utf8_lossy(&out.stderr).trim()))
+        Err(crate::tr!(
+            "系统没有接受定时任务：{}",
+            "macOS rejected the schedule: {}",
+            String::from_utf8_lossy(&out.stderr).trim()
+        ))
     }
 }
 
 fn xml(p: &Path) -> String {
-    p.to_string_lossy().replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;")
+    p.to_string_lossy()
+        .replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
 }
 
 fn plist(program: &Path) -> String {
     // 演示时把演示目录一起带过去，定时任务才不会去动真实文件。
     let vars: String = ["SAOWEI_ROOT", "SAOWEI_DAYS"]
         .iter()
-        .filter_map(|k| Some(format!("<key>{k}</key><string>{}</string>", xml(Path::new(&std::env::var_os(k)?)))))
+        .filter_map(|k| {
+            Some(format!(
+                "<key>{k}</key><string>{}</string>",
+                xml(Path::new(&std::env::var_os(k)?))
+            ))
+        })
         .collect();
     format!(
         r#"<?xml version="1.0" encoding="UTF-8"?>
@@ -144,5 +189,7 @@ pub fn notify(text: &str) {
     // 文字作为参数传进去，不拼进脚本。
     let script = "on run argv\ndisplay notification (item 1 of argv) with title (item 2 of argv)\nend run";
     let title = crate::i18n::pick("扫尾", "Saowei");
-    let _ = Command::new("/usr/bin/osascript").args(["-e", script, text, title]).status();
+    let _ = Command::new("/usr/bin/osascript")
+        .args(["-e", script, text, title])
+        .status();
 }

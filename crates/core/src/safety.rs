@@ -8,20 +8,50 @@ use std::path::{Component, Path};
 
 /// 永远不碰的位置。它们自己、里面的内容，以及包含它们的上级目录都不行。
 const PROTECTED: &[&str] = &[
-    ".ssh", ".gnupg", ".config", ".aws", ".kube", ".zshrc", ".zprofile", ".gitconfig", ".claude.json",
-    ".claude/skills", ".claude/plugins", ".claude/agents", ".claude/commands", ".claude/hooks",
-    ".claude/CLAUDE.md", ".claude/settings.json",
-    ".codex/auth.json", ".codex/config.toml", ".codex/AGENTS.md", ".codex/skills", ".codex/memories",
-    ".gemini/config", ".gemini/GEMINI.md", ".gemini/oauth_creds.json",
-    "Desktop", "Documents", "Downloads", "Movies", "Music", "Pictures", "Library/Keychains",
-    "Library/Mobile Documents", "Library/CloudStorage",
+    ".ssh",
+    ".gnupg",
+    ".config",
+    ".aws",
+    ".kube",
+    ".zshrc",
+    ".zprofile",
+    ".gitconfig",
+    ".claude.json",
+    ".claude/skills",
+    ".claude/plugins",
+    ".claude/agents",
+    ".claude/commands",
+    ".claude/hooks",
+    ".claude/CLAUDE.md",
+    ".claude/settings.json",
+    ".codex/auth.json",
+    ".codex/config.toml",
+    ".codex/AGENTS.md",
+    ".codex/skills",
+    ".codex/memories",
+    ".gemini/config",
+    ".gemini/GEMINI.md",
+    ".gemini/oauth_creds.json",
+    "Desktop",
+    "Documents",
+    "Downloads",
+    "Movies",
+    "Music",
+    "Pictures",
+    "Library/Keychains",
+    "Library/Mobile Documents",
+    "Library/CloudStorage",
 ];
 
 pub fn check(env: &Env, rule: &Rule, path: &Path) -> Result<(), String> {
     if rule.level == Level::Keep {
         return Err(crate::tr!("这一项只提示，不清理", "Listed only, never cleaned"));
     }
-    if !path.is_absolute() || path.components().any(|c| matches!(c, Component::ParentDir | Component::CurDir)) {
+    if !path.is_absolute()
+        || path
+            .components()
+            .any(|c| matches!(c, Component::ParentDir | Component::CurDir))
+    {
         return Err(crate::tr!("路径不规范", "Not a valid path"));
     }
     let meta = fs::symlink_metadata(path).map_err(|_| crate::tr!("已经不在了", "Already gone"))?;
@@ -31,16 +61,24 @@ pub fn check(env: &Env, rule: &Rule, path: &Path) -> Result<(), String> {
 
     // 上级目录里不能有符号链接，否则可能删到别的地方。
     let parent = path.parent().ok_or(crate::tr!("路径不规范", "Not a valid path"))?;
-    let real_parent = fs::canonicalize(parent).map_err(|e| crate::tr!("打不开上级目录：{e}", "Can't open the parent folder: {e}"))?;
+    let real_parent =
+        fs::canonicalize(parent).map_err(|e| crate::tr!("打不开上级目录：{e}", "Can't open the parent folder: {e}"))?;
     if real_parent != parent {
-        return Err(crate::tr!("路径经过符号链接，不处理", "The path goes through a symbolic link, left alone"));
+        return Err(crate::tr!(
+            "路径经过符号链接，不处理",
+            "The path goes through a symbolic link, left alone"
+        ));
     }
 
     let in_project = !matches!(rule.kind, Kind::Entries) || rule.auto_workspace;
     for p in PROTECTED {
         let guard = env.home.join(p);
         // 项目可以放在文稿、桌面里；这些目录本身仍然不能动。
-        if in_project && matches!(*p, "Documents" | "Desktop" | "Downloads") && path.starts_with(&guard) && path != guard {
+        if in_project
+            && matches!(*p, "Documents" | "Desktop" | "Downloads")
+            && path.starts_with(&guard)
+            && path != guard
+        {
             continue;
         }
         if path.starts_with(&guard) || guard.starts_with(path) {
@@ -61,7 +99,9 @@ pub fn check(env: &Env, rule: &Rule, path: &Path) -> Result<(), String> {
             let base = env.expand(&rule.base);
             // 大小写可能不同，按系统认定的真实路径比较。
             let base = fs::canonicalize(&base).unwrap_or(base);
-            let rest = path.strip_prefix(&base).map_err(|_| crate::tr!("不在规则允许的目录里", "Outside the folder this rule allows"))?;
+            let rest = path
+                .strip_prefix(&base)
+                .map_err(|_| crate::tr!("不在规则允许的目录里", "Outside the folder this rule allows"))?;
             if rest.as_os_str().is_empty() {
                 return Err(crate::tr!("不能删除整个起始目录", "Can't delete the whole base folder"));
             }

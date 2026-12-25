@@ -30,7 +30,11 @@ pub fn snapshot(report: &Report) -> Snapshot {
     for i in &report.items {
         *rules.entry(i.rule.clone()).or_insert(0) += i.bytes;
     }
-    Snapshot { at: report.taken_at, free: report.disk_free, rules }
+    Snapshot {
+        at: report.taken_at,
+        free: report.disk_free,
+        rules,
+    }
 }
 
 pub fn load(env: &Env) -> Vec<Snapshot> {
@@ -40,13 +44,20 @@ pub fn load(env: &Env) -> Vec<Snapshot> {
 
 pub fn append(env: &Env, snap: &Snapshot) -> std::io::Result<()> {
     fs::create_dir_all(&env.data_dir)?;
-    let mut f = fs::OpenOptions::new().create(true).append(true).open(env.data_dir.join("增长记录.jsonl"))?;
+    let mut f = fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(env.data_dir.join("增长记录.jsonl"))?;
     writeln!(f, "{}", serde_json::to_string(snap)?)
 }
 
 /// 和大约一天前比。没有满 20 小时的记录时，和最早的一次比。
 pub fn growth(past: &[Snapshot], now: &Snapshot, report: &Report) -> Option<Growth> {
-    let old = past.iter().rev().find(|s| now.at - s.at >= 20 * 3600).or_else(|| past.first())?;
+    let old = past
+        .iter()
+        .rev()
+        .find(|s| now.at - s.at >= 20 * 3600)
+        .or_else(|| past.first())?;
     if now.at - old.at < 600 {
         return None;
     }
@@ -57,5 +68,9 @@ pub fn growth(past: &[Snapshot], now: &Snapshot, report: &Report) -> Option<Grow
         let new = now.rules.get(&r.id).copied().unwrap_or(0) as i64;
         *agents.entry(r.agent.clone()).or_insert(0) += new - before as i64;
     }
-    Some(Growth { since: old.at, free_change: now.free as i64 - old.free as i64, agents })
+    Some(Growth {
+        since: old.at,
+        free_change: now.free as i64 - old.free as i64,
+        agents,
+    })
 }

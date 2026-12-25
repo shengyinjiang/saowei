@@ -97,7 +97,10 @@ pub fn put(env: &Env, item: &Item, rule_name: &str, auto: bool) -> Result<String
 }
 
 fn find(env: &Env, id: &str) -> Result<(PathBuf, Entry), String> {
-    let entry = list(env).into_iter().find(|e| e.id == id).ok_or(crate::tr!("暂存区里没有这一项", "That item isn't in the holding area"))?;
+    let entry = list(env)
+        .into_iter()
+        .find(|e| e.id == id)
+        .ok_or(crate::tr!("暂存区里没有这一项", "That item isn't in the holding area"))?;
     Ok((root(env).join(&entry.id), entry))
 }
 
@@ -107,18 +110,29 @@ pub fn restore(env: &Env, id: &str) -> Result<Vec<PathBuf>, String> {
     let stored = |i: usize| dir.join(i.to_string());
     for (i, to) in entry.from.iter().enumerate() {
         if exists(&stored(i)) && exists(to) {
-            return Err(crate::tr!("原来的位置已经有新内容：{}", "Something new is already at the original place: {}", env.display(to)));
+            return Err(crate::tr!(
+                "原来的位置已经有新内容：{}",
+                "Something new is already at the original place: {}",
+                env.display(to)
+            ));
         }
     }
     for (i, to) in entry.from.iter().enumerate() {
         if exists(&stored(i)) {
-            let parent = to.parent().ok_or(crate::tr!("原来的位置不正确", "The original place isn't valid"))?;
+            let parent = to
+                .parent()
+                .ok_or(crate::tr!("原来的位置不正确", "The original place isn't valid"))?;
             fs::create_dir_all(parent)
                 .and_then(|()| fs::rename(stored(i), to))
                 .map_err(|e| crate::tr!("放不回去：{e}", "Couldn't put it back: {e}"))?;
         }
     }
-    fs::remove_dir_all(&dir).map_err(|e| crate::tr!("已放回，但暂存说明没删掉：{e}", "Put back, but couldn't remove the holding note: {e}"))?;
+    fs::remove_dir_all(&dir).map_err(|e| {
+        crate::tr!(
+            "已放回，但暂存说明没删掉：{e}",
+            "Put back, but couldn't remove the holding note: {e}"
+        )
+    })?;
     log::write(&log, &entry.record(env, Action::Restored, false))?;
     Ok(entry.from)
 }

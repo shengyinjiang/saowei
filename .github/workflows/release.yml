@@ -1,0 +1,50 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  # 改了打包相关的文件时，在 PR 上先试打一次
+  pull_request:
+    paths:
+      - .github/workflows/release.yml
+      - scripts/package.sh
+      - scripts/render-icon.swift
+      - assets/icon.svg
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  package:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - name: 标签要和 Cargo.toml 的版本一致
+        if: github.ref_type == 'tag'
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          if [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "::error::标签是 $GITHUB_REF_NAME，Cargo.toml 里的版本是 $version"
+            exit 1
+          fi
+      - name: 安装 Rust
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+      - uses: Swatinem/rust-cache@v2
+      # 只做临时签名，没有正式签名和公证
+      - run: scripts/package.sh
+      - name: 打成 zip
+        run: |
+          codesign --verify --deep --strict "dist/扫尾.app"
+          # ditto 会保留可执行权限和签名
+          ditto -c -k --sequesterRsrc --keepParent "dist/扫尾.app" "dist/saowei-macos-$(uname -m).zip"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: saowei-macos
+          path: dist/*.zip
+          if-no-files-found: error

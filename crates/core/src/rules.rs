@@ -115,9 +115,19 @@ impl RuleSet {
             for r in self.rules.iter().filter(|r| r.agent == a.id) {
                 let base = r.base.replace("{home}", "~").replace("{tmp}", "/private/tmp");
                 let places: Vec<String> = match r.kind {
-                    Kind::Worktree => vec![tr!("各项目登记过的全部 Git 工作树", "Every Git worktree registered in your projects")],
-                    Kind::Untracked => vec![tr!("各项目里 50M 以上、没进 Git 的目录", "Folders over 50M that are not in Git, in your projects")],
-                    Kind::Workspace => r.paths.iter().map(|p| tr!("`各项目/{p}`", "`each project/{p}`")).collect(),
+                    Kind::Worktree => vec![tr!(
+                        "各项目登记过的全部 Git 工作树",
+                        "Every Git worktree registered in your projects"
+                    )],
+                    Kind::Untracked => vec![tr!(
+                        "各项目里 50M 以上、没进 Git 的目录",
+                        "Folders over 50M that are not in Git, in your projects"
+                    )],
+                    Kind::Workspace => r
+                        .paths
+                        .iter()
+                        .map(|p| tr!("`各项目/{p}`", "`each project/{p}`"))
+                        .collect(),
                     Kind::Entries => r.paths.iter().map(|p| format!("`{base}/{p}`")).collect(),
                 };
                 s.push_str(&format!(
@@ -160,8 +170,16 @@ impl Rule {
         }
         let mut c = Vec::new();
         if self.idle_hours >= 48 {
-            let who = if matches!(self.kind, Kind::Workspace | Kind::Untracked) { pick("整个项目 ", "whole project ") } else { "" };
-            c.push(crate::tr!("{who}{} 天没有改动", "{who}unchanged for {} days", self.idle_hours / 24));
+            let who = if matches!(self.kind, Kind::Workspace | Kind::Untracked) {
+                pick("整个项目 ", "whole project ")
+            } else {
+                ""
+            };
+            c.push(crate::tr!(
+                "{who}{} 天没有改动",
+                "{who}unchanged for {} days",
+                self.idle_hours / 24
+            ));
         } else if self.idle_hours > 0 {
             c.push(crate::tr!("{} 小时没有改动", "unchanged for {} hours", self.idle_hours));
         }
@@ -175,10 +193,16 @@ impl Rule {
             c.push(crate::tr!("不是最新的版本", "not the newest version"));
         }
         if self.kind == Kind::Worktree {
-            c.push(crate::tr!("没有未提交改动和独有文件", "no uncommitted changes or files that exist only here"));
+            c.push(crate::tr!(
+                "没有未提交改动和独有文件",
+                "no uncommitted changes or files that exist only here"
+            ));
         }
         if self.rescue {
-            c.push(crate::tr!("有成果时改为要你看", "moved to Review if it holds your work"));
+            c.push(crate::tr!(
+                "有成果时改为要你看",
+                "moved to Review if it holds your work"
+            ));
         }
         c.push(crate::tr!("没有程序在用", "no program is using it"));
         c.join(pick("，", ", "))
@@ -222,7 +246,11 @@ mod tests {
             assert!(r.base.starts_with("{home}") || r.base.starts_with("{tmp}/"), "{}", r.id);
             assert!(!r.paths.is_empty(), "{}", r.id);
             for p in &r.paths {
-                assert!(!p.starts_with('/') && p.split('/').all(|s| s != ".." && !s.is_empty()), "{}：{p}", r.id);
+                assert!(
+                    !p.starts_with('/') && p.split('/').all(|s| s != ".." && !s.is_empty()),
+                    "{}：{p}",
+                    r.id
+                );
             }
             // 能清的规则，必须有闲置时间或退出应用这两道保护之一。
             if r.level != Level::Keep {
@@ -246,6 +274,10 @@ mod tests {
     fn checklist_doc_is_up_to_date() {
         let doc = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/清理清单.md"))
             .expect("缺少 docs/清理清单.md");
-        assert_eq!(doc, RuleSet::builtin().to_markdown(), "请重新运行 saowei rules --md > docs/清理清单.md");
+        assert_eq!(
+            doc,
+            RuleSet::builtin().to_markdown(),
+            "请重新运行 saowei rules --md > docs/清理清单.md"
+        );
     }
 }

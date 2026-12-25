@@ -2,9 +2,9 @@
 
 use crate::env::{self, Env};
 use crate::inuse::InUse;
+use crate::log::{self, Action, Record};
 use crate::rules::{Kind, Rule};
 use crate::scan::{self, Item, Report};
-use crate::log::{self, Action, Record};
 use crate::{fsx, quarantine, rescue, safety, worktree};
 use serde::Serialize;
 use std::path::PathBuf;
@@ -57,7 +57,10 @@ pub fn run(env: &Env, report: &Report, ids: &[String], opts: &Options) -> Summar
 
 pub fn run_with(env: &Env, report: &Report, ids: &[String], opts: &Options, inuse: &InUse) -> Summary {
     let free = || env::disk_space(&env.home).map_or(0, |d| d.0);
-    let mut sum = Summary { free_before: free(), ..Summary::default() };
+    let mut sum = Summary {
+        free_before: free(),
+        ..Summary::default()
+    };
     let archive = env.archive_dir.join(env::local_stamp(env.now));
     for item in report.items.iter().filter(|i| ids.contains(&i.id)) {
         let rule = report.rule_of(item);
@@ -74,7 +77,12 @@ pub fn run_with(env: &Env, report: &Report, ids: &[String], opts: &Options, inus
             Outcome::Quarantined => sum.quarantined += item.reclaim,
             _ => {}
         }
-        sum.lines.push(Line { id: item.id.clone(), shown: item.shown.clone(), bytes: item.bytes, outcome });
+        sum.lines.push(Line {
+            id: item.id.clone(),
+            shown: item.shown.clone(),
+            bytes: item.bytes,
+            outcome,
+        });
     }
     sum.free_after = free();
     sum

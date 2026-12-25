@@ -44,7 +44,13 @@ pub fn known(env: &Env) -> BTreeMap<PathBuf, BTreeSet<String>> {
     let mut raw: Vec<(String, &str)> = Vec::new();
     let h = &env.home;
     if let Some(j) = json(&h.join(".claude.json")) {
-        raw.extend(j["projects"].as_object().into_iter().flat_map(|o| o.keys()).map(|k| (k.clone(), "claude")));
+        raw.extend(
+            j["projects"]
+                .as_object()
+                .into_iter()
+                .flat_map(|o| o.keys())
+                .map(|k| (k.clone(), "claude")),
+        );
     }
     if let Ok(t) = fs::read_to_string(h.join(".codex/config.toml"))
         && let Ok(t) = t.parse::<toml::Table>()
@@ -58,14 +64,20 @@ pub fn known(env: &Env) -> BTreeMap<PathBuf, BTreeSet<String>> {
         }
     }
     for (app, agent) in [("Cursor", "cursor"), ("Antigravity", "antigravity")] {
-        let dir = h.join("Library/Application Support").join(app).join("User/workspaceStorage");
+        let dir = h
+            .join("Library/Application Support")
+            .join(app)
+            .join("User/workspaceStorage");
         for e in entries(&dir) {
             if let Some(j) = json(&e.join("workspace.json")) {
                 raw.extend(j["folder"].as_str().map(|s| (s.to_owned(), agent)));
             }
         }
     }
-    for f in entries(&h.join(".gemini/config/projects")).into_iter().chain([h.join(".gemini/projects.json")]) {
+    for f in entries(&h.join(".gemini/config/projects"))
+        .into_iter()
+        .chain([h.join(".gemini/projects.json")])
+    {
         if let Some(j) = json(&f) {
             let mut found = Vec::new();
             strings(&j, &mut found);
@@ -87,16 +99,25 @@ pub fn known(env: &Env) -> BTreeMap<PathBuf, BTreeSet<String>> {
 
 /// 整个用户目录、隐藏目录、临时目录不算工作目录，它们由别的规则管。
 fn usable(env: &Env, p: &Path) -> bool {
-    let Ok(rest) = p.strip_prefix(&env.home) else { return false };
-    let first = rest.components().next().map(|c| c.as_os_str().to_string_lossy().into_owned()).unwrap_or_default();
-    let shallow = rest.components().count() < 2 && ["Documents", "Desktop", "Downloads", "Library", "work"].contains(&first.as_str());
+    let Ok(rest) = p.strip_prefix(&env.home) else {
+        return false;
+    };
+    let first = rest
+        .components()
+        .next()
+        .map(|c| c.as_os_str().to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let shallow = rest.components().count() < 2
+        && ["Documents", "Desktop", "Downloads", "Library", "work"].contains(&first.as_str());
     !(first.is_empty() || first.starts_with('.') || first == "Library" || shallow)
 }
 
 /// 扫描全部工作目录。`auto` 是各 Agent 自动建的工作区。
 pub fn scan(env: &Env, set: &RuleSet, auto: &[(PathBuf, String)]) -> (Vec<Workspace>, Vec<Leftover>) {
-    let auto_real: Vec<(PathBuf, String)> =
-        auto.iter().filter_map(|(p, a)| Some((fs::canonicalize(p).ok()?, a.clone()))).collect();
+    let auto_real: Vec<(PathBuf, String)> = auto
+        .iter()
+        .filter_map(|(p, a)| Some((fs::canonicalize(p).ok()?, a.clone())))
+        .collect();
     let mut units = known(env);
     // 自动建的工作区整个是一项，里面不再细分。
     units.retain(|p, _| !auto_real.iter().any(|(a, _)| p.starts_with(a) || a.starts_with(p)));
@@ -200,7 +221,9 @@ fn inspect(set: &RuleSet, root: &Path, nested: &[&PathBuf]) -> (Usage, Vec<(Left
     if let Some(rule) = untracked {
         for repo in &repos {
             for path in worktree::ignored(repo) {
-                let covered = found.iter().any(|(_, p, _)| p.starts_with(&path) || path.starts_with(p));
+                let covered = found
+                    .iter()
+                    .any(|(_, p, _)| p.starts_with(&path) || path.starts_with(p));
                 let foreign = nested.iter().any(|n| n.starts_with(&path)) || has_repo(&path);
                 if !covered && !foreign && path.is_dir() && fsx::measure(&path).bytes >= BIG {
                     found.push((rule, path, repo.clone()));
@@ -216,9 +239,20 @@ fn inspect(set: &RuleSet, root: &Path, nested: &[&PathBuf]) -> (Usage, Vec<(Left
             continue;
         }
         // 没进 Git 的大目录前面已经算在项目里了，不重复加。
-        let bytes = if Some(rule) == untracked { 0 } else { fsx::measure(&path).bytes };
+        let bytes = if Some(rule) == untracked {
+            0
+        } else {
+            fsx::measure(&path).bytes
+        };
         let project_newest = newest.get(&project).copied().unwrap_or(0);
-        left.push((Leftover { rule, path, project_newest }, bytes));
+        left.push((
+            Leftover {
+                rule,
+                path,
+                project_newest,
+            },
+            bytes,
+        ));
     }
     (own, left)
 }
@@ -227,13 +261,22 @@ fn inspect(set: &RuleSet, root: &Path, nested: &[&PathBuf]) -> (Usage, Vec<(Left
 fn looks_generated(parent: &Path, path: &Path, name: &str) -> bool {
     let has = |f: &str| parent.join(f).exists();
     match name {
-        "node_modules" => has("package.json") || path.join(".package-lock.json").exists() || path.join(".pnpm").exists(),
+        "node_modules" => {
+            has("package.json") || path.join(".package-lock.json").exists() || path.join(".pnpm").exists()
+        }
         ".venv" | "venv" => path.join("pyvenv.cfg").exists(),
         "target" => has("Cargo.toml") || has("pom.xml"),
         "Pods" => has("Podfile"),
-        "dist" | "build" | "out" | "coverage" | "test-results" | "playwright-report" | "miniprogram_npm" => {
-            ["package.json", "Cargo.toml", "pyproject.toml", "setup.py", "build.gradle", "project.config.json"].iter().any(|f| has(f))
-        }
+        "dist" | "build" | "out" | "coverage" | "test-results" | "playwright-report" | "miniprogram_npm" => [
+            "package.json",
+            "Cargo.toml",
+            "pyproject.toml",
+            "setup.py",
+            "build.gradle",
+            "project.config.json",
+        ]
+        .iter()
+        .any(|f| has(f)),
         _ => true,
     }
 }
@@ -258,7 +301,12 @@ fn json(p: &Path) -> Option<Value> {
 }
 
 fn entries(dir: &Path) -> Vec<PathBuf> {
-    fs::read_dir(dir).into_iter().flatten().flatten().map(|e| e.path()).collect()
+    fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|e| e.path())
+        .collect()
 }
 
 fn strings(v: &Value, out: &mut Vec<String>) {
@@ -301,7 +349,10 @@ fn percent_decode(s: &str) -> String {
     let b = s.as_bytes();
     let (mut out, mut i) = (Vec::with_capacity(b.len()), 0);
     while i < b.len() {
-        let hex = b.get(i + 1..i + 3).and_then(|h| std::str::from_utf8(h).ok()).and_then(|h| u8::from_str_radix(h, 16).ok());
+        let hex = b
+            .get(i + 1..i + 3)
+            .and_then(|h| std::str::from_utf8(h).ok())
+            .and_then(|h| u8::from_str_radix(h, 16).ok());
         match (b[i], hex) {
             (b'%', Some(v)) => {
                 out.push(v);
