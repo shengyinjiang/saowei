@@ -21,10 +21,17 @@ impl Env {
     pub fn detect() -> Result<Self, String> {
         let now = unix_now();
         if let Some(root) = std::env::var_os("SAOWEI_ROOT") {
-            let root = std::fs::canonicalize(&root)
-                .map_err(|e| crate::tr!("SAOWEI_ROOT 指向的目录打不开：{e}", "Can't open the SAOWEI_ROOT folder: {e}"))?;
+            let root = std::fs::canonicalize(&root).map_err(|e| {
+                crate::tr!(
+                    "SAOWEI_ROOT 指向的目录打不开：{e}",
+                    "Can't open the SAOWEI_ROOT folder: {e}"
+                )
+            })?;
             // 演示用的文件都是刚建的，把时间拨快，它们才会显示成旧文件。
-            let days: i64 = std::env::var("SAOWEI_DAYS").ok().and_then(|d| d.parse().ok()).unwrap_or(0);
+            let days: i64 = std::env::var("SAOWEI_DAYS")
+                .ok()
+                .and_then(|d| d.parse().ok())
+                .unwrap_or(0);
             return Ok(Self::rooted(&root, now + days * 86400));
         }
         let home = std::env::var_os("HOME")
@@ -75,7 +82,9 @@ impl Env {
 pub fn data_dir() -> Option<PathBuf> {
     let home = match std::env::var_os("SAOWEI_ROOT") {
         Some(root) => std::fs::canonicalize(root).ok()?.join("home"),
-        None => std::env::var_os("HOME").map(PathBuf::from).filter(|p| p.is_absolute())?,
+        None => std::env::var_os("HOME")
+            .map(PathBuf::from)
+            .filter(|p| p.is_absolute())?,
     };
     Some(home.join("Library/Application Support/Saowei"))
 }

@@ -102,7 +102,10 @@ impl Report {
     }
 
     pub fn rule_of(&self, item: &Item) -> &Rule {
-        self.rules.iter().find(|r| r.id == item.rule).expect("条目的规则一定存在")
+        self.rules
+            .iter()
+            .find(|r| r.id == item.rule)
+            .expect("条目的规则一定存在")
     }
 
     pub fn agent_of(&self, item: &Item) -> &str {
@@ -143,7 +146,11 @@ fn collect(env: &Env, set: &RuleSet) -> (Vec<Found>, Vec<Workspace>) {
                 auto.push((path.clone(), rule.agent.clone()));
             }
             let twin = path.with_extension("");
-            let extra = if rule.companion && twin != path && is_real_dir(&twin) { vec![twin] } else { Vec::new() };
+            let extra = if rule.companion && twin != path && is_real_dir(&twin) {
+                vec![twin]
+            } else {
+                Vec::new()
+            };
             jobs.push((i, path, extra, 0));
         }
     }
@@ -173,7 +180,12 @@ fn collect(env: &Env, set: &RuleSet) -> (Vec<Found>, Vec<Workspace>) {
         }
     });
     let mut found = done.into_inner().unwrap();
-    found.sort_by(|a, b| a.rule.cmp(&b.rule).then(b.usage.bytes.cmp(&a.usage.bytes)).then(a.path.cmp(&b.path)));
+    found.sort_by(|a, b| {
+        a.rule
+            .cmp(&b.rule)
+            .then(b.usage.bytes.cmp(&a.usage.bytes))
+            .then(a.path.cmp(&b.path))
+    });
     (found, workspaces)
 }
 
@@ -243,7 +255,11 @@ fn status_of(env: &Env, rule: &Rule, f: &Found, inuse: &InUse) -> Status {
     if let Some(why) = &f.blocker {
         return Status::Protected(why.clone());
     }
-    if f.outcomes.is_some() { Status::HasOutcome } else { Status::Ready }
+    if f.outcomes.is_some() {
+        Status::HasOutcome
+    } else {
+        Status::Ready
+    }
 }
 
 pub fn is_recent(env: &Env, rule: &Rule, newest: i64) -> bool {
@@ -256,7 +272,9 @@ fn id_of(path: &Path) -> String {
         .as_os_str()
         .as_bytes()
         .iter()
-        .fold(0xcbf2_9ce4_8422_2325_u64, |h, b| (h ^ u64::from(*b)).wrapping_mul(0x100_0000_01b3));
+        .fold(0xcbf2_9ce4_8422_2325_u64, |h, b| {
+            (h ^ u64::from(*b)).wrapping_mul(0x100_0000_01b3)
+        });
     format!("{h:016x}")
 }
 
@@ -302,7 +320,11 @@ fn real_case(p: PathBuf) -> PathBuf {
 fn children(dir: &Path, segment: &str) -> Vec<PathBuf> {
     if !segment.contains(['*', '[']) {
         let p = dir.join(segment);
-        return if fs::symlink_metadata(&p).is_ok() { vec![p] } else { Vec::new() };
+        return if fs::symlink_metadata(&p).is_ok() {
+            vec![p]
+        } else {
+            Vec::new()
+        };
     }
     let Ok(entries) = fs::read_dir(dir) else {
         return Vec::new();
@@ -327,7 +349,10 @@ fn drop_current(base: &Path, link: &Path, found: Vec<PathBuf>) -> Vec<PathBuf> {
         return Vec::new();
     };
     let current = base.join(current);
-    found.into_iter().filter(|p| version_cmp(p, &current) == Ordering::Less).collect()
+    found
+        .into_iter()
+        .filter(|p| version_cmp(p, &current) == Ordering::Less)
+        .collect()
 }
 
 /// 按数字比较版本号：2.10 比 2.9 新。

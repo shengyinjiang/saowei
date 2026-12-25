@@ -96,7 +96,11 @@ pub fn measure(root: &Path) -> Usage {
             u.reclaim += free;
         }
     });
-    u.reclaim += links.values().filter(|(seen, total, _)| seen >= total).map(|(_, _, f)| f).sum::<u64>();
+    u.reclaim += links
+        .values()
+        .filter(|(seen, total, _)| seen >= total)
+        .map(|(_, _, f)| f)
+        .sum::<u64>();
     u
 }
 

@@ -18,14 +18,23 @@ pub fn set_english(on: bool) {
 /// 定下用哪种语言。先看 SAOWEI_LANG，再看你在扫尾里选的，都没有就跟随系统。
 /// 程序启动时调用一次，改了设置后再调用一次。
 pub fn init() {
-    let lang = std::env::var("SAOWEI_LANG").ok().or_else(|| Some(choice()).filter(|c| c != "system")).or_else(system);
+    let lang = std::env::var("SAOWEI_LANG")
+        .ok()
+        .or_else(|| Some(choice()).filter(|c| c != "system"))
+        .or_else(system);
     set_english(lang.is_some_and(|l| !l.to_lowercase().starts_with("zh")));
 }
 
 /// 系统设置里语言列表的第一项，形如 "zh-Hans-CN"。
 fn system() -> Option<String> {
-    let out = Command::new("/usr/bin/defaults").args(["read", "-g", "AppleLanguages"]).output().ok()?;
-    String::from_utf8_lossy(&out.stdout).split('"').nth(1).map(str::to_owned)
+    let out = Command::new("/usr/bin/defaults")
+        .args(["read", "-g", "AppleLanguages"])
+        .output()
+        .ok()?;
+    String::from_utf8_lossy(&out.stdout)
+        .split('"')
+        .nth(1)
+        .map(str::to_owned)
 }
 
 fn settings() -> Option<PathBuf> {
@@ -45,7 +54,10 @@ pub fn choice() -> String {
 /// 记住选的语言，并立刻生效。
 pub fn set_choice(lang: &str) -> Result<(), String> {
     if !["system", "zh", "en"].contains(&lang) {
-        return Err(crate::tr!("语言只能是 system、zh 或 en", "The language must be system, zh or en"));
+        return Err(crate::tr!(
+            "语言只能是 system、zh 或 en",
+            "The language must be system, zh or en"
+        ));
     }
     let path = settings().ok_or_else(|| crate::tr!("找不到用户目录", "Can't find your home folder"))?;
     fs::create_dir_all(path.parent().unwrap_or(&path))

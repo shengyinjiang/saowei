@@ -2,8 +2,8 @@
 //! 界面只能传条目编号，不能传路径；路径只从最近一次扫描结果里取。
 
 use muda::{Menu, PredefinedMenuItem, Submenu};
-use saowei_core::i18n::pick;
 use saowei_core::clean::{self, Options, Outcome};
+use saowei_core::i18n::pick;
 use saowei_core::rules::RuleSet;
 use saowei_core::scan::{self, Report};
 use saowei_core::{Env, auto, history, log, quarantine};
@@ -36,7 +36,10 @@ enum Request {
 fn page() -> String {
     include_str!("../ui/index.html")
         .replace("/*STYLE*/", include_str!("../ui/style.css"))
-        .replace("/*SCRIPT*/", concat!(include_str!("../ui/icons.js"), include_str!("../ui/app.js")))
+        .replace(
+            "/*SCRIPT*/",
+            concat!(include_str!("../ui/icons.js"), include_str!("../ui/app.js")),
+        )
 }
 
 fn main() {
@@ -51,7 +54,11 @@ fn main() {
 
     // 所有文件操作排队在一个线程里做，界面不会卡，也不会同时清理两次。
     std::thread::spawn(move || {
-        let mut worker = Worker { set: RuleSet::builtin(), report: None, archive: None };
+        let mut worker = Worker {
+            set: RuleSet::builtin(),
+            report: None,
+            archive: None,
+        };
         for req in rx {
             for reply in worker.handle(req) {
                 if proxy.send_event(reply).is_err() {
@@ -75,7 +82,8 @@ fn main() {
         .build(&events)
         .expect("窗口打不开");
     // 侧栏用系统的毛玻璃材质，和访达、系统设置一样。
-    let vibrant = window_vibrancy::apply_vibrancy(&window, window_vibrancy::NSVisualEffectMaterial::Sidebar, None, None).is_ok();
+    let vibrant =
+        window_vibrancy::apply_vibrancy(&window, window_vibrancy::NSVisualEffectMaterial::Sidebar, None, None).is_ok();
 
     let webview = WebViewBuilder::new()
         .with_html(page())
@@ -84,7 +92,11 @@ fn main() {
             "window.LANG = '{}'; window.LANG_CHOICE = '{}'; {}",
             pick("zh", "en"),
             saowei_core::i18n::choice(),
-            if vibrant { "document.documentElement.classList.add('vibrant');" } else { "" }
+            if vibrant {
+                "document.documentElement.classList.add('vibrant');"
+            } else {
+                ""
+            }
         ))
         .with_ipc_handler(move |msg| {
             match serde_json::from_str::<Request>(msg.body()) {
@@ -109,7 +121,10 @@ fn main() {
             Event::UserEvent(reply) => {
                 let _ = webview.evaluate_script(&format!("saowei.receive({reply})"));
             }
-            Event::WindowEvent { event: WindowEvent::CloseRequested, .. } => *flow = ControlFlow::Exit,
+            Event::WindowEvent {
+                event: WindowEvent::CloseRequested,
+                ..
+            } => *flow = ControlFlow::Exit,
             _ => {}
         }
     });
@@ -117,7 +132,11 @@ fn main() {
 
 /// 测试用，只在演示数据下可用：从标准输入逐行读请求，逐行输出回应，不开窗口。
 fn stdio() {
-    let mut worker = Worker { set: RuleSet::builtin(), report: None, archive: None };
+    let mut worker = Worker {
+        set: RuleSet::builtin(),
+        report: None,
+        archive: None,
+    };
     for line in std::io::stdin().lines().map_while(Result::ok) {
         let replies = match serde_json::from_str::<Request>(&line) {
             Ok(req) => worker.handle(req),
@@ -189,11 +208,20 @@ impl Worker {
                     Ok(l) => l,
                     Err(e) => return vec![error(e)],
                 };
-                let sum = clean::run(&env, report, &ids, &Options { rescue, now, auto: false });
+                let sum = clean::run(
+                    &env,
+                    report,
+                    &ids,
+                    &Options {
+                        rescue,
+                        now,
+                        auto: false,
+                    },
+                );
                 let gone = |id: &str| {
-                    sum.lines
-                        .iter()
-                        .any(|l| l.id == id && matches!(l.outcome, Outcome::Deleted | Outcome::Stashed | Outcome::Quarantined))
+                    sum.lines.iter().any(|l| {
+                        l.id == id && matches!(l.outcome, Outcome::Deleted | Outcome::Stashed | Outcome::Quarantined)
+                    })
                 };
                 report.items.retain(|i| !gone(&i.id));
                 report.disk_free = sum.free_after;
@@ -213,11 +241,17 @@ impl Worker {
             Request::Auto { on } => {
                 let done = match program() {
                     Some(p) if on => auto::enable(&env, &p),
-                    None if on => Err(saowei_core::tr!("找不到命令行程序，请用打包好的扫尾打开", "Can't find the command-line tool. Open the packaged Saowei app instead.")),
+                    None if on => Err(saowei_core::tr!(
+                        "找不到命令行程序，请用打包好的扫尾打开",
+                        "Can't find the command-line tool. Open the packaged Saowei app instead."
+                    )),
                     _ => auto::disable(&env),
                 };
                 let last = match done {
-                    Ok(()) if on => notice(saowei_core::tr!("已打开，每天 12:30 自动清理", "On. Cleans every day at 12:30")),
+                    Ok(()) if on => notice(saowei_core::tr!(
+                        "已打开，每天 12:30 自动清理",
+                        "On. Cleans every day at 12:30"
+                    )),
                     Ok(()) => notice(saowei_core::tr!("已关闭自动清理", "Daily cleaning is off")),
                     Err(e) => error(e),
                 };
@@ -228,10 +262,17 @@ impl Worker {
                     Ok(l) => l,
                     Err(e) => return vec![error(e)],
                 };
-                let mut errors: Vec<String> = ids.iter().filter_map(|id| quarantine::restore(&env, id).err()).collect();
+                let mut errors: Vec<String> = ids
+                    .iter()
+                    .filter_map(|id| quarantine::restore(&env, id).err())
+                    .collect();
                 let last = match errors.pop() {
                     None => notice(saowei_core::tr!("已放回 {} 项", "Put back {} items", ids.len())),
-                    Some(e) => error(saowei_core::tr!("{} 项没放回：{e}", "{} items not put back: {e}", errors.len() + 1)),
+                    Some(e) => error(saowei_core::tr!(
+                        "{} 项没放回：{e}",
+                        "{} items not put back: {e}",
+                        errors.len() + 1
+                    )),
                 };
                 vec![stash(&env, &self.set), last]
             }
@@ -248,8 +289,16 @@ impl Worker {
                 }
                 let free = saowei_core::env::disk_space(&env.home).map_or(0, |d| d.0);
                 let last = match errors.first() {
-                    Some(e) => error(saowei_core::tr!("{} 项没删掉：{e}", "{} items not deleted: {e}", errors.len())),
-                    None => notice(saowei_core::tr!("已彻底删除 {} 项", "Deleted {} items for good", ids.len())),
+                    Some(e) => error(saowei_core::tr!(
+                        "{} 项没删掉：{e}",
+                        "{} items not deleted: {e}",
+                        errors.len()
+                    )),
+                    None => notice(saowei_core::tr!(
+                        "已彻底删除 {} 项",
+                        "Deleted {} items for good",
+                        ids.len()
+                    )),
                 };
                 vec![stash(&env, &self.set), json!({"type": "disk", "free": free}), last]
             }
@@ -257,7 +306,10 @@ impl Worker {
                 let path = if id == "archive" {
                     self.archive.clone()
                 } else {
-                    self.report.as_ref().and_then(|r| r.items.iter().find(|i| i.id == id)).map(|i| i.path.clone())
+                    self.report
+                        .as_ref()
+                        .and_then(|r| r.items.iter().find(|i| i.id == id))
+                        .map(|i| i.path.clone())
                 };
                 if let Some(p) = path {
                     let _ = Command::new("/usr/bin/open").arg("-R").arg(p).status();
@@ -282,9 +334,22 @@ fn icons(set: &RuleSet) -> Value {
 }
 
 fn icon_png(app: &std::path::Path) -> Option<Vec<u8>> {
-    let run = |cmd: &str, args: &[&std::ffi::OsStr]| Command::new(cmd).args(args).output().ok().filter(|o| o.status.success());
+    let run = |cmd: &str, args: &[&std::ffi::OsStr]| {
+        Command::new(cmd)
+            .args(args)
+            .output()
+            .ok()
+            .filter(|o| o.status.success())
+    };
     let plist = app.join("Contents/Info.plist");
-    let name = run("/usr/bin/plutil", &["-extract", "CFBundleIconFile", "raw", "-o", "-"].map(AsRef::as_ref).into_iter().chain([plist.as_os_str()]).collect::<Vec<_>>())?;
+    let name = run(
+        "/usr/bin/plutil",
+        &["-extract", "CFBundleIconFile", "raw", "-o", "-"]
+            .map(AsRef::as_ref)
+            .into_iter()
+            .chain([plist.as_os_str()])
+            .collect::<Vec<_>>(),
+    )?;
     let name = String::from_utf8(name.stdout).ok()?;
     let mut icns = app.join("Contents/Resources").join(name.trim());
     if icns.extension().is_none() {
@@ -292,7 +357,13 @@ fn icon_png(app: &std::path::Path) -> Option<Vec<u8>> {
     }
     let tmp = std::env::temp_dir().join(format!("saowei-icon-{}.png", std::process::id()));
     let args = ["-s", "format", "png", "-Z", "80"].map(AsRef::as_ref);
-    run("/usr/bin/sips", &args.into_iter().chain([icns.as_os_str(), "--out".as_ref(), tmp.as_os_str()]).collect::<Vec<_>>())?;
+    run(
+        "/usr/bin/sips",
+        &args
+            .into_iter()
+            .chain([icns.as_os_str(), "--out".as_ref(), tmp.as_os_str()])
+            .collect::<Vec<_>>(),
+    )?;
     let png = std::fs::read(&tmp).ok();
     let _ = std::fs::remove_file(&tmp);
     png
@@ -304,7 +375,11 @@ fn base64(data: &[u8]) -> String {
     for c in data.chunks(3) {
         let n = u32::from(c[0]) << 16 | u32::from(*c.get(1).unwrap_or(&0)) << 8 | u32::from(*c.get(2).unwrap_or(&0));
         for i in 0..4 {
-            s.push(if i <= c.len() { T[(n >> (18 - 6 * i) & 63) as usize] as char } else { '=' });
+            s.push(if i <= c.len() {
+                T[(n >> (18 - 6 * i) & 63) as usize] as char
+            } else {
+                '='
+            });
         }
     }
     s

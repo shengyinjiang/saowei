@@ -54,8 +54,18 @@ pub struct Record {
 
 fn open(env: &Env) -> Result<File, String> {
     fs::create_dir_all(&env.data_dir)
-        .and_then(|()| OpenOptions::new().create(true).append(true).open(env.data_dir.join("清理记录.jsonl")))
-        .map_err(|e| crate::tr!("写不了清理记录，所以没有动它：{e}", "Can't write the cleaning log, so nothing was touched: {e}"))
+        .and_then(|()| {
+            OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open(env.data_dir.join("清理记录.jsonl"))
+        })
+        .map_err(|e| {
+            crate::tr!(
+                "写不了清理记录，所以没有动它：{e}",
+                "Can't write the cleaning log, so nothing was touched: {e}"
+            )
+        })
 }
 
 /// 动手前先确认记录写得进去。记不下来就不删。
@@ -65,7 +75,8 @@ pub fn ready(env: &Env) -> Result<File, String> {
 
 pub fn write(mut to: &File, record: &Record) -> Result<(), String> {
     let line = serde_json::to_string(record).map_err(|e| e.to_string())? + "\n";
-    to.write_all(line.as_bytes()).map_err(|e| crate::tr!("清理记录没写成：{e}", "Couldn't write the cleaning log: {e}"))
+    to.write_all(line.as_bytes())
+        .map_err(|e| crate::tr!("清理记录没写成：{e}", "Couldn't write the cleaning log: {e}"))
 }
 
 /// 从新到旧。
@@ -80,7 +91,11 @@ pub fn biggest(root: &Path) -> Vec<String> {
     let mut files: Vec<(u64, String)> = Vec::new();
     fsx::walk(root, &mut |p, m| {
         if m.is_file() {
-            let rel = p.strip_prefix(root).ok().filter(|r| !r.as_os_str().is_empty()).unwrap_or(p);
+            let rel = p
+                .strip_prefix(root)
+                .ok()
+                .filter(|r| !r.as_os_str().is_empty())
+                .unwrap_or(p);
             files.push((m.len(), rel.display().to_string()));
         }
     });

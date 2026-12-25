@@ -10,11 +10,22 @@ const ALWAYS: &[&str] = &[
     "mp4", "mov", "wav", "mp3", "m4a", "docx", "pptx", "xlsx", "key", "pdf", "psd", "blend", "glb",
 ];
 const IF_NAMED: &[&str] = &["md", "html", "tsv", "csv", "txt", "json", "png", "jpg"];
-const NAMES: &[&str] = &["报告", "结果", "结论", "总结", "成片", "成品", "终稿", "定稿", "final", "report", "summary"];
+const NAMES: &[&str] = &[
+    "报告", "结果", "结论", "总结", "成片", "成品", "终稿", "定稿", "final", "report", "summary",
+];
 /// 这些目录里的东西是装出来或生成出来的，不算成果。
 const SKIP: &[&str] = &[
-    "node_modules", ".git", "site-packages", ".venv", "venv", "Default", "Extensions", "dist-info", "__pycache__",
-    "component_crx_cache", "registry",
+    "node_modules",
+    ".git",
+    "site-packages",
+    ".venv",
+    "venv",
+    "Default",
+    "Extensions",
+    "dist-info",
+    "__pycache__",
+    "component_crx_cache",
+    "registry",
 ];
 
 #[derive(Debug, Clone, Default, Serialize)]
@@ -28,20 +39,33 @@ pub struct Outcomes {
 }
 
 pub fn is_outcome(rel: &Path) -> bool {
-    if rel.parent().is_some_and(|p| p.components().any(|c| SKIP.contains(&c.as_os_str().to_string_lossy().as_ref()))) {
+    if rel.parent().is_some_and(|p| {
+        p.components()
+            .any(|c| SKIP.contains(&c.as_os_str().to_string_lossy().as_ref()))
+    }) {
         return false;
     }
-    let ext = rel.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
+    let ext = rel
+        .extension()
+        .map(|e| e.to_string_lossy().to_lowercase())
+        .unwrap_or_default();
     if ALWAYS.contains(&ext.as_str()) {
         return true;
     }
-    let stem = rel.file_stem().map(|s| s.to_string_lossy().to_lowercase()).unwrap_or_default();
+    let stem = rel
+        .file_stem()
+        .map(|s| s.to_string_lossy().to_lowercase())
+        .unwrap_or_default();
     IF_NAMED.contains(&ext.as_str()) && NAMES.iter().any(|n| stem.contains(n))
 }
 
 pub fn find(root: &Path) -> Outcomes {
     let mut o = Outcomes::default();
-    let base = if root.is_file() { root.parent().unwrap_or(root) } else { root };
+    let base = if root.is_file() {
+        root.parent().unwrap_or(root)
+    } else {
+        root
+    };
     fsx::walk(root, &mut |path, m| {
         if !m.is_file() || m.len() == 0 {
             return;
@@ -65,21 +89,36 @@ pub fn find(root: &Path) -> Outcomes {
 
 /// 把成果复制到 `dest`，逐字节核对。任何一个没存成都算失败，调用方就不会去清理。
 pub fn save(root: &Path, files: &[PathBuf], dest: &Path) -> Result<usize, String> {
-    let base = if root.is_file() { root.parent().unwrap_or(root) } else { root };
+    let base = if root.is_file() {
+        root.parent().unwrap_or(root)
+    } else {
+        root
+    };
     for src in files {
-        let rel = src.strip_prefix(base).map_err(|_| crate::tr!("成果不在目录里", "The file isn't inside the folder"))?;
+        let rel = src
+            .strip_prefix(base)
+            .map_err(|_| crate::tr!("成果不在目录里", "The file isn't inside the folder"))?;
         let to = dest.join(rel);
         let step = || -> std::io::Result<bool> {
             fs::create_dir_all(to.parent().unwrap_or(dest))?;
             if fs::symlink_metadata(&to).is_ok() {
-                return Err(std::io::Error::other(crate::tr!("存档里已有同名文件", "The archive already has a file with this name")));
+                return Err(std::io::Error::other(crate::tr!(
+                    "存档里已有同名文件",
+                    "The archive already has a file with this name"
+                )));
             }
             fs::copy(src, &to)?;
             same(src, &to)
         };
         match step() {
             Ok(true) => {}
-            Ok(false) => return Err(crate::tr!("{} 复制后内容不一致", "{} doesn't match after copying", rel.display())),
+            Ok(false) => {
+                return Err(crate::tr!(
+                    "{} 复制后内容不一致",
+                    "{} doesn't match after copying",
+                    rel.display()
+                ));
+            }
             Err(e) => return Err(crate::tr!("{} 没存成：{e}", "Couldn't save {}: {e}", rel.display())),
         }
     }

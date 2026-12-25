@@ -8,8 +8,24 @@ use std::process::Command;
 
 /// 没进 Git 也不要紧的东西：装出来的依赖、编译结果。
 const REBUILDABLE: &[&str] = &[
-    "node_modules", "dist", "build", "target", "out", "coverage", "__pycache__", "miniprogram_npm", ".next", ".nuxt",
-    ".venv", "venv", ".cache", ".turbo", ".vite", ".pytest_cache", ".DS_Store", "tsconfig.tsbuildinfo",
+    "node_modules",
+    "dist",
+    "build",
+    "target",
+    "out",
+    "coverage",
+    "__pycache__",
+    "miniprogram_npm",
+    ".next",
+    ".nuxt",
+    ".venv",
+    "venv",
+    ".cache",
+    ".turbo",
+    ".vite",
+    ".pytest_cache",
+    ".DS_Store",
+    "tsconfig.tsbuildinfo",
 ];
 
 pub fn git(dir: &Path, args: &[&str]) -> Result<String, String> {
@@ -25,20 +41,27 @@ pub fn git(dir: &Path, args: &[&str]) -> Result<String, String> {
     if out.status.success() {
         Ok(String::from_utf8_lossy(&out.stdout).into_owned())
     } else {
-        Err(String::from_utf8_lossy(&out.stderr).lines().next().unwrap_or(crate::i18n::pick("git 报错", "git reported an error")).to_owned())
+        Err(String::from_utf8_lossy(&out.stderr)
+            .lines()
+            .next()
+            .unwrap_or(crate::i18n::pick("git 报错", "git reported an error"))
+            .to_owned())
     }
 }
 
 /// 项目里被 Git 忽略的目录。
 pub fn ignored(repo: &Path) -> Vec<PathBuf> {
-    git(repo, &["status", "--porcelain", "--ignored", "--untracked-files=normal"])
-        .unwrap_or_default()
-        .lines()
-        .filter_map(|l| l.strip_prefix("!! "))
-        .map(|p| p.trim_matches('"'))
-        .filter(|p| p.ends_with('/'))
-        .map(|p| repo.join(p.trim_end_matches('/')))
-        .collect()
+    git(
+        repo,
+        &["status", "--porcelain", "--ignored", "--untracked-files=normal"],
+    )
+    .unwrap_or_default()
+    .lines()
+    .filter_map(|l| l.strip_prefix("!! "))
+    .map(|p| p.trim_matches('"'))
+    .filter(|p| p.ends_with('/'))
+    .map(|p| repo.join(p.trim_end_matches('/')))
+    .collect()
 }
 
 /// 找工作树：先看各项目登记过的，再看 .claude/worktrees 里登记已经丢失的。
@@ -54,15 +77,26 @@ pub fn discover(env: &Env) -> Vec<PathBuf> {
                 if dir.join(".git").is_dir() {
                     repos.insert(dir.clone());
                 }
-                for e in fs::read_dir(dir.join(".claude/worktrees")).into_iter().flatten().flatten() {
+                for e in fs::read_dir(dir.join(".claude/worktrees"))
+                    .into_iter()
+                    .flatten()
+                    .flatten()
+                {
                     if e.path().join(".git").is_file() {
                         found.insert(e.path());
                     }
                 }
-                deeper.extend(fs::read_dir(dir).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| {
-                    let name = p.file_name().unwrap_or_default().to_string_lossy();
-                    !name.starts_with('.') && name != "node_modules" && !p.is_symlink() && p.is_dir()
-                }));
+                deeper.extend(
+                    fs::read_dir(dir)
+                        .into_iter()
+                        .flatten()
+                        .flatten()
+                        .map(|e| e.path())
+                        .filter(|p| {
+                            let name = p.file_name().unwrap_or_default().to_string_lossy();
+                            !name.starts_with('.') && name != "node_modules" && !p.is_symlink() && p.is_dir()
+                        }),
+                );
             }
             level = deeper;
         }
@@ -85,10 +119,16 @@ pub fn blocker(wt: &Path) -> Option<String> {
     let gitdir = PathBuf::from(link.trim().strip_prefix("gitdir: ").unwrap_or_default());
     let gitdir = if gitdir.is_absolute() { gitdir } else { wt.join(gitdir) };
     if !gitdir.is_dir() {
-        return Some(crate::tr!("原来的仓库挪了位置，Git 认不出它", "Its repository has moved, so Git no longer knows it"));
+        return Some(crate::tr!(
+            "原来的仓库挪了位置，Git 认不出它",
+            "Its repository has moved, so Git no longer knows it"
+        ));
     }
     if gitdir.join("locked").exists() {
-        return Some(crate::tr!("被锁定，可能有会话在用", "Locked. A session may be using it"));
+        return Some(crate::tr!(
+            "被锁定，可能有会话在用",
+            "Locked. A session may be using it"
+        ));
     }
     let status = match git(wt, &["status", "--porcelain", "--ignored"]) {
         Ok(s) => s,
@@ -105,7 +145,11 @@ pub fn blocker(wt: &Path) -> Option<String> {
         .filter(|p| !p.split('/').any(|s| REBUILDABLE.contains(&s)))
         .collect();
     if let Some(first) = only_here.first() {
-        return Some(crate::tr!("有 {} 个没进 Git 的文件，如 {first}", "{} files not in Git, such as {first}", only_here.len()));
+        return Some(crate::tr!(
+            "有 {} 个没进 Git 的文件，如 {first}",
+            "{} files not in Git, such as {first}",
+            only_here.len()
+        ));
     }
     match git(wt, &["branch", "--all", "--contains", "HEAD", "--format=%(refname)"]) {
         Ok(b) if b.lines().any(|l| l.starts_with("refs/")) => None,

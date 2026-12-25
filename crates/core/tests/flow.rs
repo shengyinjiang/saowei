@@ -3,9 +3,9 @@
 use saowei_core::clean::{self, Options, Outcome};
 use saowei_core::env::{Env, unix_now};
 use saowei_core::inuse::InUse;
+use saowei_core::log::{self, Action};
 use saowei_core::rules::RuleSet;
 use saowei_core::scan::{self, Item, Report, Status};
-use saowei_core::log::{self, Action};
 use saowei_core::{auto, fsx, history, quarantine};
 use std::fs;
 use std::os::unix::fs::symlink;
@@ -26,7 +26,11 @@ impl Lab {
         let env = Env::rooted(&root, unix_now() + days * 86400);
         fs::create_dir_all(&env.home).unwrap();
         fs::create_dir_all(&env.tmp).unwrap();
-        Self { _dir: dir, env, set: RuleSet::builtin() }
+        Self {
+            _dir: dir,
+            env,
+            set: RuleSet::builtin(),
+        }
     }
     fn home(&self, p: &str, body: &str) -> PathBuf {
         write(&self.env.home.join(p), body)
@@ -43,7 +47,17 @@ impl Lab {
         scan::run_with(&self.env, &self.set, u)
     }
     fn clean(&self, r: &Report, item: &Item, rescue: bool) -> clean::Summary {
-        clean::run_with(&self.env, r, std::slice::from_ref(&item.id), &Options { rescue, now: false, auto: false }, &InUse::none())
+        clean::run_with(
+            &self.env,
+            r,
+            std::slice::from_ref(&item.id),
+            &Options {
+                rescue,
+                now: false,
+                auto: false,
+            },
+            &InUse::none(),
+        )
     }
 }
 
@@ -54,7 +68,10 @@ fn write(p: &Path, body: &str) -> PathBuf {
 }
 
 fn item<'a>(r: &'a Report, path: &Path) -> &'a Item {
-    r.items.iter().find(|i| i.path == path).unwrap_or_else(|| panic!("没扫到 {}", path.display()))
+    r.items
+        .iter()
+        .find(|i| i.path == path)
+        .unwrap_or_else(|| panic!("没扫到 {}", path.display()))
 }
 
 #[test]
@@ -88,7 +105,10 @@ fn outcome_is_saved_then_stashed_then_restored() {
     assert!(!i.preselect && i.quarantine);
     let s = lab.clean(&r, i, true);
     assert_eq!(s.rescued, 1);
-    let saved = s.archive.unwrap().join("会话临时目录/333333333333/scratchpad/复核/报告.md");
+    let saved = s
+        .archive
+        .unwrap()
+        .join("会话临时目录/333333333333/scratchpad/复核/报告.md");
     assert_eq!(fs::read_to_string(saved).unwrap(), "内容");
     assert!(!dir.exists());
 
@@ -103,7 +123,11 @@ fn outcome_is_saved_then_stashed_then_restored() {
 fn safe_items_wait_three_days_and_everything_is_logged() {
     let mut lab = Lab::new(40);
     let tmp = lab.session("121212121212", "big.js");
-    let image = lab.home(".codex/generated_images/a/1.png", "图").parent().unwrap().to_path_buf();
+    let image = lab
+        .home(".codex/generated_images/a/1.png", "图")
+        .parent()
+        .unwrap()
+        .to_path_buf();
     let r = lab.scan();
     lab.clean(&r, item(&r, &tmp), false);
     lab.clean(&r, item(&r, &image), false);
@@ -128,7 +152,10 @@ fn safe_items_wait_three_days_and_everything_is_logged() {
 
     let log = log::load(&lab.env);
     let actions: Vec<Action> = log.iter().map(|r| r.action).collect();
-    assert_eq!(actions, [Action::Restored, Action::Expired, Action::Stashed, Action::Stashed]);
+    assert_eq!(
+        actions,
+        [Action::Restored, Action::Expired, Action::Stashed, Action::Stashed]
+    );
     assert_eq!(log[1].from, [tmp]);
     assert_eq!(log[1].biggest, ["scratchpad/big.js"]);
     assert!(log[1].auto && !log[0].auto);
@@ -138,15 +165,32 @@ fn safe_items_wait_three_days_and_everything_is_logged() {
 fn delete_now_skips_the_wait_but_not_for_confirm_items() {
     let lab = Lab::new(40);
     let tmp = lab.session("131313131313", "a.js");
-    let image = lab.home(".codex/generated_images/a/1.png", "图").parent().unwrap().to_path_buf();
+    let image = lab
+        .home(".codex/generated_images/a/1.png", "图")
+        .parent()
+        .unwrap()
+        .to_path_buf();
     // 只读目录也要删得掉。
     use std::os::unix::fs::PermissionsExt;
     fs::set_permissions(tmp.join("scratchpad"), fs::Permissions::from_mode(0o500)).unwrap();
     let r = lab.scan();
     let ids = [item(&r, &tmp).id.clone(), item(&r, &image).id.clone()];
-    let s = clean::run_with(&lab.env, &r, &ids, &Options { rescue: false, now: true, auto: false }, &InUse::none());
+    let s = clean::run_with(
+        &lab.env,
+        &r,
+        &ids,
+        &Options {
+            rescue: false,
+            now: true,
+            auto: false,
+        },
+        &InUse::none(),
+    );
     let of = |p: &Path| &s.lines.iter().find(|l| l.id == item(&r, p).id).unwrap().outcome;
-    assert!(matches!(of(&tmp), Outcome::Deleted) && matches!(of(&image), Outcome::Quarantined), "{s:?}");
+    assert!(
+        matches!(of(&tmp), Outcome::Deleted) && matches!(of(&image), Outcome::Quarantined),
+        "{s:?}"
+    );
     assert_eq!(quarantine::list(&lab.env).len(), 1);
 }
 
@@ -222,8 +266,21 @@ fn skips_when_in_use_or_app_open() {
     // 扫描时没人用，动手前才开始用，也要跳过。
     let r = lab.scan();
     let ids = [item(&r, &dir).id.clone(), item(&r, &cache).id.clone()];
-    let s = clean::run_with(&lab.env, &r, &ids, &Options { rescue: false, now: false, auto: false }, &u);
-    assert!(s.lines.iter().all(|l| matches!(l.outcome, Outcome::Skipped(_))), "{s:?}");
+    let s = clean::run_with(
+        &lab.env,
+        &r,
+        &ids,
+        &Options {
+            rescue: false,
+            now: false,
+            auto: false,
+        },
+        &u,
+    );
+    assert!(
+        s.lines.iter().all(|l| matches!(l.outcome, Outcome::Skipped(_))),
+        "{s:?}"
+    );
     assert!(dir.exists() && cache.exists());
 }
 
@@ -275,7 +332,12 @@ fn old_versions_keep_current_and_newer() {
     }
     let versions = lab.env.home.join(".local/share/claude/versions");
     let scanned = |lab: &Lab| -> Vec<PathBuf> {
-        lab.scan().items.into_iter().filter(|i| i.rule == "claude-old-version").map(|i| i.path).collect()
+        lab.scan()
+            .items
+            .into_iter()
+            .filter(|i| i.rule == "claude-old-version")
+            .map(|i| i.path)
+            .collect()
     };
     // 不知道正在用哪个，一个都不列。
     assert!(scanned(&lab).is_empty());
@@ -303,7 +365,11 @@ fn transcript_goes_with_its_folder_and_memory_stays() {
 #[test]
 fn keep_items_cannot_be_cleaned() {
     let lab = Lab::new(400);
-    let vm = lab.home("Library/Application Support/Claude/vm_bundles/x", "vm").parent().unwrap().to_path_buf();
+    let vm = lab
+        .home("Library/Application Support/Claude/vm_bundles/x", "vm")
+        .parent()
+        .unwrap()
+        .to_path_buf();
     let r = lab.scan();
     let s = lab.clean(&r, item(&r, &vm), false);
     assert!(matches!(s.lines[0].outcome, Outcome::Skipped(_)));
@@ -314,11 +380,22 @@ fn git(dir: &Path, args: &[&str]) {
     let ok = Command::new("git")
         .arg("-C")
         .arg(dir)
-        .args(["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false"])
+        .args([
+            "-c",
+            "user.name=t",
+            "-c",
+            "user.email=t@example.com",
+            "-c",
+            "commit.gpgsign=false",
+        ])
         .args(args)
         .output()
         .unwrap();
-    assert!(ok.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&ok.stderr));
+    assert!(
+        ok.status.success(),
+        "git {args:?}: {}",
+        String::from_utf8_lossy(&ok.stderr)
+    );
 }
 
 #[test]
@@ -336,13 +413,19 @@ fn worktrees() {
     }
     // 不在 .claude/worktrees 里的工作树也要找到。
     let outside = lab.env.home.join("work/repo-release");
-    git(&repo, &["worktree", "add", "-q", "-b", "outside", outside.to_str().unwrap()]);
+    git(
+        &repo,
+        &["worktree", "add", "-q", "-b", "outside", outside.to_str().unwrap()],
+    );
     write(&wt("clean").join("node_modules/x/i.js"), "x");
     write(&wt("dirty").join("a.txt"), "改了");
     write(&wt("secret").join(".env"), "K=1");
     git(&wt("loose"), &["checkout", "-q", "--detach"]);
     git(&wt("loose"), &["commit", "-q", "--allow-empty", "-m", "只在这里"]);
-    lab.home(".claude.json", &format!(r#"{{"projects":{{"{}":{{}}}}}}"#, repo.display()));
+    lab.home(
+        ".claude.json",
+        &format!(r#"{{"projects":{{"{}":{{}}}}}}"#, repo.display()),
+    );
 
     let r = lab.scan();
     assert_eq!(item(&r, &wt("clean")).status, Status::Ready);
@@ -373,7 +456,10 @@ fn workspace_leftovers() {
     write(&repo.join("普通/node_modules/手写.txt"), "只是重名");
     fs::create_dir_all(repo.join("movie")).unwrap();
     fs::write(repo.join("movie/片段.bin"), vec![1u8; 51 << 20]).unwrap();
-    lab.home(".codex/config.toml", &format!("[projects.\"{}\"]\ntrust_level = \"trusted\"\n", repo.display()));
+    lab.home(
+        ".codex/config.toml",
+        &format!("[projects.\"{}\"]\ntrust_level = \"trusted\"\n", repo.display()),
+    );
 
     let r = lab.scan();
     let ws = r.workspaces.iter().find(|w| w.path == repo).unwrap();
@@ -398,7 +484,10 @@ fn active_project_keeps_its_dependencies() {
     let repo = lab.env.home.join("work/site");
     write(&repo.join("package.json"), "{}");
     write(&repo.join("node_modules/x/i.js"), "x");
-    lab.home(".claude.json", &format!(r#"{{"projects":{{"{}":{{}}}}}}"#, repo.display()));
+    lab.home(
+        ".claude.json",
+        &format!(r#"{{"projects":{{"{}":{{}}}}}}"#, repo.display()),
+    );
     assert_eq!(item(&lab.scan(), &repo.join("node_modules")).status, Status::Recent);
 }
 
@@ -416,7 +505,11 @@ fn auto_workspace_in_documents() {
 
     // 磁盘上的大小写和规则不同，也能清。
     let lab = Lab::new(40);
-    let task = lab.home("Workbuddy/2026-09-01/a.txt", "x").parent().unwrap().to_path_buf();
+    let task = lab
+        .home("Workbuddy/2026-09-01/a.txt", "x")
+        .parent()
+        .unwrap()
+        .to_path_buf();
     let r = lab.scan();
     let s = lab.clean(&r, item(&r, &task), false);
     assert!(matches!(s.lines[0].outcome, Outcome::Quarantined), "{s:?}");
@@ -428,10 +521,20 @@ fn clones_and_hardlinks_are_not_counted_as_reclaimable() {
     let (a, b) = (dir.path().join("a"), dir.path().join("b"));
     fs::create_dir_all(&a).unwrap();
     fs::create_dir_all(&b).unwrap();
-    let noise: Vec<u8> = (0..4u32 << 20).map(|i| (i.wrapping_mul(2_654_435_761) >> 13) as u8).collect();
+    let noise: Vec<u8> = (0..4u32 << 20)
+        .map(|i| (i.wrapping_mul(2_654_435_761) >> 13) as u8)
+        .collect();
     fs::write(a.join("big"), &noise).unwrap();
     assert!(fsx::measure(&a).reclaim >= 4 << 20);
-    assert!(Command::new("cp").arg("-c").arg(a.join("big")).arg(b.join("big")).status().unwrap().success());
+    assert!(
+        Command::new("cp")
+            .arg("-c")
+            .arg(a.join("big"))
+            .arg(b.join("big"))
+            .status()
+            .unwrap()
+            .success()
+    );
     // SAFETY: sync 没有参数和前置条件。
     unsafe { libc::sync() };
     let u = fsx::measure(&b);

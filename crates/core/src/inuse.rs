@@ -21,11 +21,18 @@ impl InUse {
             let a = s.spawn(open_paths);
             let b = s.spawn(|| run("/bin/ps", &["-axww", "-o", "args="], 30));
             let c = s.spawn(|| run("/bin/ps", &["-axww", "-o", "comm="], 30));
-            (a.join().ok().flatten(), b.join().ok().flatten(), c.join().ok().flatten())
+            (
+                a.join().ok().flatten(),
+                b.join().ok().flatten(),
+                c.join().ok().flatten(),
+            )
         });
         match (open, args, programs) {
             (Some(open), Some(args), Some(programs)) => Self::new(open, &args, &programs),
-            _ => Self { unknown: true, ..Self::default() },
+            _ => Self {
+                unknown: true,
+                ..Self::default()
+            },
         }
     }
 
@@ -64,7 +71,11 @@ impl InUse {
         let p = path.to_string_lossy();
         let inside = format!("{p}/");
         if self.open.contains(p.as_ref())
-            || self.open.range(inside.clone()..).next().is_some_and(|x| x.starts_with(&inside))
+            || self
+                .open
+                .range(inside.clone()..)
+                .next()
+                .is_some_and(|x| x.starts_with(&inside))
         {
             return true;
         }
@@ -160,7 +171,8 @@ fn open_paths() -> Option<BTreeSet<String>> {
             }
             let mut f = [0u8; 24 + INFO + PATH];
             // SAFETY: 同上。
-            let got = unsafe { libc::proc_pidfdinfo(pid, word(0) as i32, FD_PATH, f.as_mut_ptr().cast(), f.len() as i32) };
+            let got =
+                unsafe { libc::proc_pidfdinfo(pid, word(0) as i32, FD_PATH, f.as_mut_ptr().cast(), f.len() as i32) };
             if got as usize == f.len() {
                 out.insert(text(&f[24 + INFO..]));
             }
