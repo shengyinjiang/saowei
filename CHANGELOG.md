@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- Colors, text sizes, corners and shadows now come from `DESIGN.md`. Edit its tables to change how Saowei looks.
+
 ## [26.1225.2] - 2026-12-25
 
 ### Added

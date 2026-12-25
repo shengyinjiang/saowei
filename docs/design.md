@@ -84,6 +84,8 @@ Saowei keeps its own data in `~/Library/Application Support/Saowei`: the holding
 
 ## Interface
 
+Colors, sizes, wording and dialog rules live in [DESIGN.md](../DESIGN.md) (in Chinese), and the app reads the values from there when it is built. This section explains the reasons.
+
 Saowei is Mac-only, so it follows Apple's own design.
 
 - **Icons instead of words.** The sidebar, content types, states and actions are all icons. Hover over one, or select it with the keyboard, to see its name and a description. Text is saved for what you actually need to read: project paths, sizes, and how long something has gone untouched.

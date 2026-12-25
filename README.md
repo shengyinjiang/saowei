@@ -195,6 +195,7 @@ The command-line tool is inside the app, at `dist/扫尾.app/Contents/MacOS/saow
 
 ## Documentation
 
+- [Design rules](DESIGN.md) (Chinese): colors, sizes and wording. Read this before changing the interface
 - [Design](docs/design.md): levels, safety checks, code structure, interface
 - [Roadmap](docs/roadmap.md): what is done and what may come next
 - [Cleaning list](docs/rules.md): what is cleaned for each agent, generated from the rules

@@ -1,6 +1,8 @@
 //! 扫尾桌面应用：系统自带的网页视图显示界面，内核负责全部文件操作。
 //! 界面只能传条目编号，不能传路径；路径只从最近一次扫描结果里取。
 
+mod design;
+
 use muda::{AboutMetadata, Menu, MenuEvent, MenuItem, PredefinedMenuItem, Submenu};
 use saowei_core::clean::{self, Options, Outcome};
 use saowei_core::i18n::pick;
@@ -70,7 +72,7 @@ enum Request {
 
 fn page() -> String {
     include_str!("../ui/index.html")
-        .replace("/*STYLE*/", include_str!("../ui/style.css"))
+        .replace("/*STYLE*/", &(design::css() + include_str!("../ui/style.css")))
         .replace(
             "/*SCRIPT*/",
             concat!(include_str!("../ui/icons.js"), include_str!("../ui/app.js")),

@@ -106,6 +106,10 @@ Then update the English version, `docs/rules.md`. It links to the Chinese one at
 SAOWEI_LANG=en cargo run -q -p saowei-cli -- rules --md > docs/rules.md
 ```
 
+## Changing the interface
+
+Read [DESIGN.md](DESIGN.md) first. Colors, text sizes, corners and shadows are set in its tables, and the app reads them when it is built. `style.css` only uses their names: a test fails if it contains a color or text size of its own.
+
 ## Versions and releases
 
 Versions are dates: year, month and day, and the release of that day. `26.1225.1` is the first release on December 25, 2026, and January 3, 2027 starts with `27.103.1` (no leading zeros).
@@ -217,6 +221,10 @@ SAOWEI_LANG=zh cargo run -q -p saowei-cli -- rules --md > docs/清理清单.md
 ```bash
 SAOWEI_LANG=en cargo run -q -p saowei-cli -- rules --md > docs/rules.md
 ```
+
+## 改界面
+
+先看 [DESIGN.md](DESIGN.md)。颜色、字号、圆角和阴影都写在它的表格里，软件编译时从那里读。`style.css` 只用它们的名字，直接写颜色或字号的话，测试不通过。
 
 ## 版本号和发布
 
