@@ -14,6 +14,7 @@ use std::sync::mpsc;
 use tao::dpi::LogicalSize;
 use tao::event::{Event, WindowEvent};
 use tao::event_loop::{ControlFlow, EventLoopBuilder};
+use tao::platform::macos::WindowBuilderExtMacOS;
 use tao::window::WindowBuilder;
 use wry::WebViewBuilder;
 
@@ -26,6 +27,7 @@ enum Request {
     Restore { id: String },
     Purge { ids: Vec<String> },
     Reveal { id: String },
+    Drag,
 }
 
 fn page() -> String {
@@ -40,6 +42,7 @@ fn main() {
     }
     let events = EventLoopBuilder::<Value>::with_user_event().build();
     let proxy = events.create_proxy();
+    let drag = events.create_proxy();
     let (tx, rx) = mpsc::channel::<Request>();
 
     // 所有文件操作排队在一个线程里做，界面不会卡，也不会同时清理两次。
@@ -59,16 +62,22 @@ fn main() {
 
     let window = WindowBuilder::new()
         .with_title("扫尾")
-        .with_inner_size(LogicalSize::new(980.0, 760.0))
-        .with_min_inner_size(LogicalSize::new(720.0, 520.0))
+        .with_title_hidden(true)
+        .with_titlebar_transparent(true)
+        .with_fullsize_content_view(true)
+        .with_inner_size(LogicalSize::new(1000.0, 700.0))
+        .with_min_inner_size(LogicalSize::new(820.0, 540.0))
         .build(&events)
         .expect("窗口打不开");
 
     let webview = WebViewBuilder::new()
         .with_html(page())
         .with_ipc_handler(move |msg| {
-            if let Ok(req) = serde_json::from_str::<Request>(msg.body()) {
-                let _ = tx.send(req);
+            match serde_json::from_str::<Request>(msg.body()) {
+                // 拖动窗口要马上响应，不排队。
+                Ok(Request::Drag) => drop(drag.send_event(json!({"type": "drag"}))),
+                Ok(req) => drop(tx.send(req)),
+                Err(_) => {}
             }
         })
         // 界面全在程序里，不打开任何外部网页。
@@ -80,6 +89,9 @@ fn main() {
         *flow = ControlFlow::Wait;
         let _keep = &menu;
         match event {
+            Event::UserEvent(reply) if reply["type"] == "drag" => {
+                let _ = window.drag_window();
+            }
             Event::UserEvent(reply) => {
                 let _ = webview.evaluate_script(&format!("saowei.receive({reply})"));
             }
@@ -146,7 +158,7 @@ impl Worker {
                 let growth = history::growth(&history::load(&env), &now, &report);
                 let _ = history::append(&env, &now);
                 let out = vec![
-                    json!({"type": "report", "data": report, "growth": growth, "demo": is_demo()}),
+                    json!({"type": "report", "data": report, "growth": growth, "icons": icons(&self.set), "demo": is_demo()}),
                     stash(&env),
                 ];
                 self.report = Some(report);
@@ -172,6 +184,7 @@ impl Worker {
                 ]
             }
             Request::Stash => vec![stash(&env)],
+            Request::Drag => vec![],
             Request::Restore { id } => match quarantine::restore(&env, &id) {
                 Ok(paths) => {
                     let to = paths.first().map(|p| env.display(p)).unwrap_or_default();
@@ -206,6 +219,48 @@ impl Worker {
             }
         }
     }
+}
+
+/// 用应用自己的图标，读不到就由界面画一个简单的。
+fn icons(set: &RuleSet) -> Value {
+    let mut out = serde_json::Map::new();
+    for a in &set.agents {
+        if let Some(app) = &a.app
+            && let Some(png) = icon_png(&PathBuf::from("/Applications").join(app))
+        {
+            out.insert(a.id.clone(), format!("data:image/png;base64,{}", base64(&png)).into());
+        }
+    }
+    out.into()
+}
+
+fn icon_png(app: &std::path::Path) -> Option<Vec<u8>> {
+    let run = |cmd: &str, args: &[&std::ffi::OsStr]| Command::new(cmd).args(args).output().ok().filter(|o| o.status.success());
+    let plist = app.join("Contents/Info.plist");
+    let name = run("/usr/bin/plutil", &["-extract", "CFBundleIconFile", "raw", "-o", "-"].map(AsRef::as_ref).into_iter().chain([plist.as_os_str()]).collect::<Vec<_>>())?;
+    let name = String::from_utf8(name.stdout).ok()?;
+    let mut icns = app.join("Contents/Resources").join(name.trim());
+    if icns.extension().is_none() {
+        icns.set_extension("icns");
+    }
+    let tmp = std::env::temp_dir().join(format!("saowei-icon-{}.png", std::process::id()));
+    let args = ["-s", "format", "png", "-Z", "80"].map(AsRef::as_ref);
+    run("/usr/bin/sips", &args.into_iter().chain([icns.as_os_str(), "--out".as_ref(), tmp.as_os_str()]).collect::<Vec<_>>())?;
+    let png = std::fs::read(&tmp).ok();
+    let _ = std::fs::remove_file(&tmp);
+    png
+}
+
+fn base64(data: &[u8]) -> String {
+    const T: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut s = String::with_capacity(data.len() * 4 / 3 + 4);
+    for c in data.chunks(3) {
+        let n = u32::from(c[0]) << 16 | u32::from(*c.get(1).unwrap_or(&0)) << 8 | u32::from(*c.get(2).unwrap_or(&0));
+        for i in 0..4 {
+            s.push(if i <= c.len() { T[(n >> (18 - 6 * i) & 63) as usize] as char } else { '=' });
+        }
+    }
+    s
 }
 
 fn is_demo() -> bool {

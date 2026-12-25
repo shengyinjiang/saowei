@@ -32,6 +32,9 @@ cat > "$app/Contents/Info.plist" <<PLIST
   <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>LSApplicationCategoryType</key><string>public.app-category.utilities</string>
   <key>NSHighResolutionCapable</key><true/>
+  <key>NSDocumentsFolderUsageDescription</key><string>查看 Codex 等 Agent 在“文稿”里自动建的工作区。</string>
+  <key>NSDesktopFolderUsageDescription</key><string>查看 Agent 在“桌面”上用过的项目。</string>
+  <key>NSDownloadsFolderUsageDescription</key><string>查看 Agent 在“下载”里用过的项目。</string>
 </dict></plist>
 PLIST
 plutil -lint -s "$app/Contents/Info.plist"

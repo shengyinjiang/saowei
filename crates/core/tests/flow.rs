@@ -364,9 +364,13 @@ fn growth_compares_with_a_day_ago() {
     let mut old = now.clone();
     old.at -= 86400;
     old.free += 5 << 30;
-    old.rules.clear();
+    old.rules.values_mut().for_each(|v| *v = 0);
     history::append(&lab.env, &old).unwrap();
     let g = history::growth(&history::load(&lab.env), &now, &r).unwrap();
     assert_eq!(g.free_change, -(5 << 30));
     assert!(g.agents["claude"] > 0);
+
+    // 上次没有的规则不算增长。
+    old.rules.clear();
+    assert!(history::growth(&[old], &now, &r).unwrap().agents.is_empty());
 }

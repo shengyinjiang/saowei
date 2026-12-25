@@ -25,7 +25,8 @@ pub struct Growth {
 }
 
 pub fn snapshot(report: &Report) -> Snapshot {
-    let mut rules = BTreeMap::new();
+    // 没有内容的规则也记 0，下次才分得清“新增内容”和“新增规则”。
+    let mut rules: BTreeMap<String, u64> = report.rules.iter().map(|r| (r.id.clone(), 0)).collect();
     for i in &report.items {
         *rules.entry(i.rule.clone()).or_insert(0) += i.bytes;
     }
@@ -51,9 +52,10 @@ pub fn growth(past: &[Snapshot], now: &Snapshot, report: &Report) -> Option<Grow
     }
     let mut agents = BTreeMap::new();
     for r in &report.rules {
+        // 上次还没有这条规则，没法比，不能算成增长。
+        let Some(&before) = old.rules.get(&r.id) else { continue };
         let new = now.rules.get(&r.id).copied().unwrap_or(0) as i64;
-        let before = old.rules.get(&r.id).copied().unwrap_or(0) as i64;
-        *agents.entry(r.agent.clone()).or_insert(0) += new - before;
+        *agents.entry(r.agent.clone()).or_insert(0) += new - before as i64;
     }
     Some(Growth { since: old.at, free_change: now.free as i64 - old.free as i64, agents })
 }

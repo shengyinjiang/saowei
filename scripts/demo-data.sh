@@ -21,4 +21,8 @@ blob "$h/.codex/generated_images/img-1/1.png" 4
 blob "$as/Claude/vm_bundles/x" 7
 blob "$as/Doubao/update/update_download/pkg" 6
 blob "$as/Doubao/client_local_file/recorded_audio/1.wav" 2
+p="$h/work/demo-site"
+blob "$p/node_modules/x/lib.js" 5; blob "$p/.playwright-mcp/1.png" 2; echo '{}' > "$p/package.json"
+blob "$h/Documents/Codex/2026-09-01/new-chat/方案.docx" 2
+echo "{\"projects\":{\"$p\":{}}}" > "$h/.claude.json"
 echo "造好了：$root"

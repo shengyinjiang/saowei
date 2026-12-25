@@ -38,6 +38,8 @@ pub enum Kind {
 pub struct Agent {
     pub id: String,
     pub name: String,
+    /// 对应的应用，用来取图标。
+    pub app: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

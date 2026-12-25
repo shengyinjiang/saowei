@@ -16,30 +16,38 @@
 [[agent]]
 id = "claude"
 name = "Claude Code"
+app = "Claude.app"
 [[agent]]
 id = "claude-desktop"
 name = "Claude 桌面端"
+app = "Claude.app"
 [[agent]]
 id = "codex"
 name = "Codex"
+app = "ChatGPT.app"
 [[agent]]
 id = "antigravity"
 name = "Antigravity（agy）"
+app = "Antigravity.app"
 [[agent]]
 id = "workbuddy"
 name = "WorkBuddy"
+app = "WorkBuddy.app"
 [[agent]]
 id = "doubao"
 name = "豆包"
+app = "Doubao.app"
 [[agent]]
 id = "cursor"
 name = "Cursor"
+app = "Cursor.app"
 [[agent]]
 id = "lingma"
 name = "通义灵码"
 [[agent]]
 id = "ego"
 name = "ego lite"
+app = "ego lite.app"
 [[agent]]
 id = "workspace"
 name = "工作目录"
