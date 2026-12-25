@@ -582,6 +582,9 @@ fn clones_and_hardlinks_are_not_counted_as_reclaimable() {
         .map(|i| (i.wrapping_mul(2_654_435_761) >> 13) as u8)
         .collect();
     fs::write(a.join("big"), &noise).unwrap();
+    // 刚写完的文件，系统要落盘后才算得出独占大小。
+    // SAFETY: sync 没有参数和前置条件。
+    unsafe { libc::sync() };
     assert!(fsx::measure(&a).reclaim >= 4 << 20);
     assert!(
         Command::new("cp")
