@@ -754,7 +754,7 @@ function partCheck(list, label) {
 function appsPage() {
   if (!state.apps) return waiting();
   if (!state.apps.length) return nothing('squares-four', L('没有找到应用', 'No apps found'));
-  const list = [...state.apps].sort(inOrder((a) => (a.admin ? 1 : 0), bytes, (a) => a.used || 0));
+  const list = [...state.apps].sort(inOrder(() => 0, bytes, (a) => a.used || 0));
   return el('div', {},
     el('div', { className: 'head' }, glyph('squares-four'), el('h1', {}, L('应用', 'Apps')), el('span', { className: 'gap' }), figure(L('一共', 'Total'), sum(list, bytes))),
     el('div', { className: 'hint' }, el('span', { className: 'gap' }), sorter()), ...list.map(appRow));
@@ -766,14 +766,14 @@ function appRow(a) {
   const src = state.icons[a.id];
   return el('div', { className: `space${open ? ' open' : ''}` },
     el('div', { className: 'row' },
-      a.admin ? el('span') : partCheck(a.parts, L(`卸载 ${a.name}`, `Uninstall ${a.name}`)),
+      partCheck(a.parts, L(`卸载 ${a.name}`, `Uninstall ${a.name}`)),
       el('button', { className: 'fold apps', 'aria-expanded': String(!!open), 'aria-label': `${a.name} ${size(a.bytes)}`, onclick: () => { state.listed.set(key, open ? 0 : 1); state.fresh = key; render(); } },
         src ? el('img', { className: 'app', src, alt: '' }) : glyph('squares-four'), el('span', {}, a.name),
-        el('span', { className: 'who' }, a.admin ? glyph('lock', L('要管理员密码，请在访达里删', 'Needs an admin password. Delete it in Finder')) : null),
+        el('span', { className: 'who' }, a.admin ? glyph('lock', L('卸载时要输入密码', 'Asks for your password')) : null),
         el('span', { className: 'soft r', 'data-tip': L('上次使用', 'Last used') }, ago(a.used)),
         el('b', less ? { className: 'r', 'data-tip': L('有的没权限读，实际更多', 'Some can\'t be read, so it\'s larger') } : { className: 'r' }, `${size(a.bytes)}${less ? '+' : ''}`), glyph(open ? 'chevron-down' : 'chevron-right'))),
     open ? el('div', { className: `inside${state.fresh === key ? ' fresh' : ''}` }, el('div', { className: 'items' }, ...a.parts.map((p) => el('div', { className: 'line part' },
-      a.admin ? el('span') : partCheck([p], `${p.label} ${p.shown}`), el('span', {}, p.label), pathText(p.shown), el('span', { className: 'r' }, `${size(p.bytes)}${p.partial ? '+' : ''}`),
+      partCheck([p], `${p.label} ${p.shown}`), el('span', {}, p.label), pathText(p.shown), el('span', { className: 'r' }, `${size(p.bytes)}${p.partial ? '+' : ''}`),
       button('folder-open', L('在访达中显示', 'Show in Finder'), () => send({ cmd: 'reveal', id: p.id })))))) : null);
 }
 /** 连应用本身一起移走的才叫卸载；只勾了缓存、设置的，叫清理。 */

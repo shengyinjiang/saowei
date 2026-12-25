@@ -8,7 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
-- Uninstall apps: see every app, how much it takes and when you last used it. Open a row to see its data, caches, logs and settings, and check what to remove. Everything goes to the holding area first and can be put back.
+- Uninstall apps: see every app, how much it takes and when you last used it. Open a row to see its data, caches, logs and settings, and check what to remove. Everything goes to the holding area first and can be put back. Apps that need an administrator password are supported too.
 
 ### Changed
 

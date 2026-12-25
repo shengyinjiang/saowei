@@ -9,7 +9,7 @@ use saowei_core::i18n::pick;
 use saowei_core::inuse::InUse;
 use saowei_core::rules::RuleSet;
 use saowei_core::scan::{self, Report};
-use saowei_core::{Env, advise, apps, auto, history, keep, log, quarantine, usage};
+use saowei_core::{Env, admin, advise, apps, auto, history, keep, log, quarantine, usage};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::io::Write;
@@ -416,7 +416,14 @@ impl Worker {
                     Err(e) => return vec![error(e)],
                 };
                 let inuse = InUse::snapshot();
-                let sum = apps::uninstall(&env, &self.apps, &ids, now, &inuse, &mut |p| {
+                let mut grant = |list: &[&apps::App]| {
+                    let names: Vec<&str> = list.iter().map(|a| a.name.as_str()).collect();
+                    let names = names.join(pick("、", ", "));
+                    let paths: Vec<_> = list.iter().map(|a| a.path.as_path()).collect();
+                    let prompt = saowei_core::tr!("扫尾要卸载 {names}", "Saowei wants to uninstall {names}");
+                    admin::own(env.uid, &paths, &prompt).map(|()| InUse::snapshot())
+                };
+                let sum = apps::uninstall(&env, &self.apps, &ids, now, &inuse, &mut grant, &mut |p| {
                     emit(json!({"type": "progress", "data": p}));
                 });
                 self.apps = apps::list(&env);

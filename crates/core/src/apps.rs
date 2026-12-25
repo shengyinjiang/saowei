@@ -69,7 +69,7 @@ pub struct App {
     pub bytes: u64,
     /// 上次使用的时间。查不到就没有。
     pub used: Option<i64>,
-    /// 要管理员密码才能动，扫尾不处理。
+    /// 不归你所有，卸载时要输入管理员密码。
     pub admin: bool,
 }
 
@@ -247,13 +247,18 @@ fn own_name(n: &str) -> bool {
     n.chars().count() >= 2 && !n.starts_with('.') && !n.contains('/') && !SHARED.contains(&n.to_lowercase().as_str())
 }
 
+/// 请系统授权，把这些应用的所有者改成你。成功后给出最新的"谁在运行"，因为输密码可能花了很久。
+pub type Grant<'a> = dyn FnMut(&[&App]) -> Result<InUse, String> + 'a;
+
 /// 勾选的移到暂存区；`now` 是立刻删除。`ids` 是各部分的编号。
+/// 有要密码的应用，全部检查过之后用 `grant` 一起问一次。
 pub fn uninstall(
     env: &Env,
     apps: &[App],
     ids: &[String],
     now: bool,
     inuse: &InUse,
+    grant: &mut Grant,
     watch: &mut dyn FnMut(Progress),
 ) -> Summary {
     let free = || env::disk_space(&env.home).map_or(0, |d| d.0);
@@ -270,6 +275,19 @@ pub fn uninstall(
     // 重新找一遍，列表是旧的也不会动错地方。
     let fresh = find(env);
     let total: u64 = chosen.iter().flat_map(|(_, p)| p).map(|p| p.bytes).sum();
+    let locked: Vec<&App> = chosen
+        .iter()
+        .filter(|(app, parts)| {
+            parts.iter().any(|p| p.kind == Kind::App && !mine(env, &p.path))
+                && ready(env, app, parts, &fresh, inuse).is_ok()
+        })
+        .map(|(app, _)| *app)
+        .collect();
+    let granted = if locked.is_empty() { None } else { Some(grant(&locked)) };
+    let inuse = match &granted {
+        Some(Ok(latest)) => latest,
+        _ => inuse,
+    };
     let mut seen = 0;
     for (n, (app, parts)) in chosen.iter().enumerate() {
         let bytes: u64 = parts.iter().map(|p| p.bytes).sum();
@@ -279,7 +297,9 @@ pub fn uninstall(
         let (boxed, plain): (Vec<&Part>, Vec<&Part>) = parts.iter().partition(|p| sandboxed(env, &p.path));
         for group in [plain, boxed].into_iter().filter(|g| !g.is_empty()) {
             let bytes = group.iter().map(|p| p.bytes).sum();
-            let outcome = match ready(env, app, &group, &fresh, inuse) {
+            let refused = granted.as_ref().and_then(|g| g.as_ref().err());
+            let refused = refused.filter(|_| locked.iter().any(|a| a.id == app.id));
+            let outcome = match refused.map_or_else(|| ready(env, app, &group, &fresh, inuse), |e| Err(e.clone())) {
                 Err(why) => Outcome::Skipped(why),
                 Ok(()) => match take(env, app, &group, now) {
                     Ok(o) => o,
@@ -325,9 +345,6 @@ fn ready(env: &Env, app: &App, parts: &[&Part], fresh: &[App], inuse: &InUse) ->
     let Some(now) = now else {
         return Err(crate::tr!("应用已经不在了，或者变了", "The app is gone or has changed"));
     };
-    if now.admin {
-        return Err(admin());
-    }
     if inuse.is_unknown() {
         return Err(crate::tr!(
             "没查到哪些应用在运行，请再试一次",
@@ -350,21 +367,30 @@ fn ready(env: &Env, app: &App, parts: &[&Part], fresh: &[App], inuse: &InUse) ->
             return Err(scan::Status::Kept.label());
         }
         safety::movable(env, &p.path)?;
-        if !mine(env, &p.path) {
-            return Err(admin());
+        // 应用本身可以请系统授权，别的不归你的就不动。
+        if p.kind != Kind::App && !mine(env, &p.path) {
+            return Err(crate::tr!("{} 不归你所有", "{} doesn't belong to you", p.shown));
         }
     }
     Ok(())
 }
 
-fn admin() -> String {
+/// 系统不让动别的应用时，告诉用户去哪里打开。
+fn blocked(e: &str) -> String {
     crate::tr!(
-        "要管理员密码，请在访达里删",
-        "Needs an admin password. Delete it in Finder"
+        "{e}。如果是没有权限，请在“系统设置 → 隐私与安全性 → App 管理”里打开扫尾",
+        "{e}. If it's a permission problem, turn on Saowei in System Settings → Privacy & Security → App Management"
     )
 }
 
 fn take(env: &Env, app: &App, parts: &[&Part], now: bool) -> Result<Outcome, String> {
+    if let Some(p) = parts.iter().find(|p| !mine(env, &p.path)) {
+        return Err(blocked(&crate::tr!(
+            "{} 还是不能动",
+            "{} still can't be changed",
+            p.shown
+        )));
+    }
     let id = quarantine::store(
         env,
         Batch {
@@ -378,13 +404,7 @@ fn take(env: &Env, app: &App, parts: &[&Part], now: bool) -> Result<Outcome, Str
             auto: false,
         },
     )
-    .map_err(|e| {
-        // 系统不让动别的应用时，告诉用户去哪里打开。
-        crate::tr!(
-            "{e}。如果是没有权限，请在“系统设置 → 隐私与安全性 → App 管理”里打开扫尾",
-            "{e}. If it's a permission problem, turn on Saowei in System Settings → Privacy & Security → App Management"
-        )
-    })?;
+    .map_err(|e| blocked(&e))?;
     if now {
         quarantine::purge(env, &id)?;
         return Ok(Outcome::Deleted);
