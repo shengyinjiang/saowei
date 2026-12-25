@@ -28,7 +28,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - Dependencies are no longer cleaned when the project's code changed after the scan.
 - Design files, archives, and images with a Chinese or descriptive name now count as your work, so their folder is not selected by default.
-- The confirmation window keeps its size when "delete right away" is checked, and its text is shorter.
+- The cleaning window keeps the same size and position from confirmation to result, and its text is shorter.
 - Lingma shows its own logo instead of a generic code icon.
 
 ## [26.1225.1] - 2026-12-25

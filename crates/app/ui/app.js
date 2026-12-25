@@ -567,7 +567,20 @@ function renderFoot() {
 }
 
 /* ── 确认和结果 ── */
+/**
+ * 清理用的弹窗：确认、清理中、清完是同一个窗口，大小和位置都不变，只换内容。
+ * 高度在确认时定下来；后面的内容放不下，就在中间滚动。
+ */
+function cleanDialog(first, body, buttons) {
+  dialog(el('div', { className: 'body' }, ...body.filter(Boolean)), buttons);
+  const d = $('dialog');
+  if (first) state.tall = Math.max(212, d.offsetHeight);
+  d.classList.add('steady');
+  d.style.height = `${state.tall}px`;
+}
 function dialog(...kids) {
+  $('dialog').classList.remove('steady');
+  $('dialog').style.height = '';
   $('dialog').replaceChildren(...kids.filter(Boolean));
   if (!$('dialog').open) $('dialog').showModal();
   // 焦点放在“取消”上，不要一打开就圈住第一个勾选框。
@@ -611,16 +624,15 @@ function confirmClean() {
           send({ cmd: 'clean', ids: list.map((i) => i.id), rescue: found > 0 && keep.checked, now: now.checked });
         },
       }, swap(L('清理', 'Clean'), L('删除', 'Delete')));
-  dialog(
+  cleanDialog(true, [
     el('h2', {}, L(`清理 ${items(list.length)}，共 ${total}`, `Clean ${items(list.length)}, ${total}`)),
     el('dl', {}, ...rows.flat()),
     using ? el('p', { className: 'note' }, L(`有 ${using} 项在最近还在用的项目里。先停掉正在跑的服务；清完要重新安装或打包，才能接着用。`, `${items(using)} in projects you are using. Stop running dev servers first. Reinstall or rebuild afterwards to keep working.`)) : null,
     found ? el('label', {}, keep, el('span', {}, L(`先把里面的 ${found} 个成果（报告、视频、文档）复制到“扫尾存档”文件夹`, `First copy the ${found} files of your work inside (reports, videos, documents) to the “Saowei Archive” folder`))) : null,
     soon.length ? el('label', {}, now, el('span', {}, L('急着用空间：不留 3 天，立刻删除，不能恢复', "Delete right away to free the space now. This can't be undone"))) : null,
-    el('div', { className: 'buttons' },
+  ], el('div', { className: 'buttons' },
       el('button', { className: 'plain', onclick: close }, L('取消', 'Cancel')),
-      go),
-  );
+      go));
 }
 
 /** 清理时的窗口：清到第几项、清了多少、正在清哪个。收到进度就更新，没收到时进度条上的光也一直在走。 */
@@ -630,8 +642,8 @@ function showProgress(total) {
   const fill = el('i');
   const bar = el('div', { className: 'progress', role: 'progressbar', 'aria-label': L('清理进度', 'Cleaning progress'), 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': '0' }, fill);
   const now = el('p', { className: 'at soft' }, L('正在检查文件是否被占用…', 'Checking for files in use…'));
-  dialog(el('div', { className: 'working' }, glyph('brush-cleaning'), el('h2', {}, L('正在清理', 'Cleaning'))),
-    el('div', { className: 'tally' }, el('span', {}, L('已清 ', 'Cleaned '), amount), count), bar, now);
+  cleanDialog(false, [el('div', { className: 'working' }, glyph('brush-cleaning'), el('h2', {}, L('正在清理', 'Cleaning'))),
+    el('div', { className: 'tally' }, el('span', {}, L('已清 ', 'Cleaned '), amount), count), bar, now], null);
   state.step = (p) => {
     const percent = Math.round(p.part * 100);
     amount.textContent = size(p.cleaned);
@@ -646,9 +658,8 @@ function showResult(s) {
   const missed = s.lines.filter((l) => l.outcome.kind === 'skipped' || l.outcome.kind === 'failed');
   const gained = s.free_after - s.free_before;
   const slow = s.deleted - gained > 200 * 2 ** 20 ? L('。系统可能要过几分钟才把空间全部放出来，其他程序也可能在同时写入。', '. macOS may take a few minutes to release all of it, and other programs may be writing at the same time.') : '';
-  dialog(
-    missed.length < s.lines.length ? doneMark() : null,
-    el('h2', {}, missed.length < s.lines.length ? L('清理完成', 'Cleaning finished') : L('这次没有清掉内容', 'Nothing was cleaned this time')),
+  cleanDialog(false, [
+    el('div', { className: 'working' }, missed.length < s.lines.length ? doneMark() : null, el('h2', {}, missed.length < s.lines.length ? L('清理完成', 'Cleaning finished') : L('这次没有清掉内容', 'Nothing was cleaned this time'))),
     el('dl', {},
       ...(s.stashed ? [el('dt', {}, L('暂存 3 天', 'Held 3 days')), el('dd', {}, L(`${size(s.stashed)}，到期自动删除`, `${size(s.stashed)}, deleted when the time is up`))] : []),
       ...(s.quarantined ? [el('dt', {}, L('移到暂存区', 'Held until emptied')), el('dd', {}, L(`${size(s.quarantined)}，留到你清空`, `${size(s.quarantined)}, kept until you empty it`))] : []),
@@ -656,8 +667,7 @@ function showResult(s) {
       el('dt', {}, L('磁盘可用', 'Free space')), el('dd', {}, L(`${size(s.free_before)} 变为 ${size(s.free_after)}`, `${size(s.free_before)} to ${size(s.free_after)}`) + slow),
       ...(s.rescued ? [el('dt', {}, L('存出成果', 'Work saved')), el('dd', { className: 'row' }, L(`${s.rescued} 个`, `${s.rescued} files`), button('folder-open', L('在访达中显示', 'Show in Finder'), () => send({ cmd: 'reveal', id: 'archive' })))] : [])),
     missed.length ? el('ul', { className: 'log' }, el('li', {}, L(`有 ${items(missed.length)}没清：`, `${items(missed.length)} not cleaned:`)), ...missed.slice(0, 100).map((l) => el('li', {}, `${l.shown}${L('：', ': ')}${l.outcome.text}`))) : null,
-    el('div', { className: 'buttons' }, el('button', { className: 'main', onclick: close }, L('好', 'OK'))),
-  );
+  ], el('div', { className: 'buttons' }, el('button', { className: 'main', onclick: close }, L('好', 'OK'))));
 }
 
 /* ── 暂存区和清理记录 ── */
