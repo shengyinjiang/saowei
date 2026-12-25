@@ -611,7 +611,28 @@ fn active_project_keeps_its_dependencies() {
         ".claude.json",
         &format!(r#"{{"projects":{{"{}":{{}}}}}}"#, repo.display()),
     );
-    assert_eq!(item(&lab.scan(), &repo.join("node_modules")).status, Status::Recent);
+    let deps = repo.join("node_modules");
+    let r = lab.scan();
+    let i = item(&r, &deps);
+    assert!(i.status == Status::Active && !i.preselect);
+
+    // 自动清理不碰；有程序打开着的，自己选了也不清。
+    let go = |auto: bool, inuse: &InUse| {
+        let opts = Options {
+            rescue: false,
+            now: false,
+            auto,
+        };
+        clean::run_with(&lab.env, &r, std::slice::from_ref(&i.id), &opts, inuse);
+        !deps.exists()
+    };
+    assert!(!go(true, &InUse::none()));
+    let open = InUse::from_text(&format!("n{}\n", deps.join("x/i.js").display()), "", "/bin/zsh\n");
+    assert!(!go(false, &open));
+    // 自己选的能清，项目刚改过也一样，代码不动。
+    write(&repo.join("new.js"), "x");
+    assert!(go(false, &InUse::none()));
+    assert!(repo.join("package.json").exists());
 }
 
 #[test]
@@ -645,7 +666,7 @@ fn work_in_a_worktree_keeps_the_main_project_active() {
         .unwrap()
         .set_modified(just_now)
         .unwrap();
-    assert_eq!(item(&lab.scan(), &deps).status, Status::Recent);
+    assert_eq!(item(&lab.scan(), &deps).status, Status::Active);
 }
 
 #[test]

@@ -799,8 +799,8 @@ effect_en = "The folder is removed and the branch is kept, so you can check it o
 [[rule]]
 id = "ws-deps"
 agent = "workspace"
-name = "闲置项目的依赖和编译缓存"
-name_en = "Dependencies and build caches in idle projects"
+name = "项目的依赖和编译缓存"
+name_en = "Project dependencies and build caches"
 kind = "workspace"
 base = "{home}"
 paths = ["node_modules", ".venv", "venv", "target", "Pods", ".next", ".nuxt", ".turbo", ".gradle", "miniprogram_npm"]
@@ -830,8 +830,8 @@ effect_en = "Old test screenshots and reports are gone."
 [[rule]]
 id = "ws-build"
 agent = "workspace"
-name = "闲置项目的打包结果"
-name_en = "Build output in idle projects"
+name = "项目的打包结果"
+name_en = "Project build output"
 kind = "workspace"
 base = "{home}"
 paths = ["dist", "build", "out"]

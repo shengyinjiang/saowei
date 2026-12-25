@@ -100,6 +100,7 @@ dialog::backdrop { background: rgb(0 0 0 / .22); }
 dialog h2 { font-size: 13px; font-weight: 700; margin-bottom: 12px; }
 /* 弹窗里的说明和勾选项共用两列：左边是名称或勾选框，右边是文字 */
 dialog { --name: 5.5em; } html[lang=en] dialog { --name: 9.5em; }
+dialog .note { margin: 14px 0; color: light-dark(#a15c00, #ffb340); }
 .chip.warn { color: light-dark(#a15c00, #ffb340); } .chip.warn:hover { text-decoration: underline; }
 dialog .places { list-style: none; padding: 0; margin: 0 0 12px; max-height: 200px; overflow-y: auto; } dialog .places li { display: flex; gap: 8px; align-items: center; min-height: 26px; } dialog .places .glyph { width: 15px; height: 15px; flex: none; color: var(--soft); } dialog .places .soft { font-size: 12px; }
 dialog dl { display: grid; grid-template-columns: var(--name) 1fr; gap: 8px 14px; }

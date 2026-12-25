@@ -11,7 +11,7 @@ Saowei answers three questions: what is taking up the space, what can be cleaned
 ## Four principles
 
 1. **Report only the space you will really get back.** Cloned files on APFS look as if they take up space, but deleting them frees nothing. Saowei reads the private size of each file, and counts hard links only once.
-2. **Leave anything in use alone.** If a program has it open, it changed recently, or its app is still running, it isn't cleaned. When Saowei can't tell, it assumes the item is in use.
+2. **Leave anything in use alone.** If a program has it open, it changed recently, or its app is still running, it isn't cleaned. When Saowei can't tell, it assumes the item is in use. There is one exception: dependencies, caches and build output can be rebuilt, so you can check them by hand in a project you are using when you need the space. They are never selected by default, and daily cleaning skips them.
 3. **Save your work first.** Temporary folders that hold reports, videos, documents, design files or archives aren't selected by default. You can copy those files to `~/Saowei Archive` before cleaning. Every copy is verified byte by byte, and if one fails, the folder isn't cleaned.
 4. **Everything cleaned can be recovered, and everything touched is logged.** Cleaning doesn't delete right away. Items go to the holding area first, and one click puts them back. Every clean, put-back and delete is recorded in the cleaning log. If the log can't be written, nothing is touched.
 
@@ -53,7 +53,7 @@ Agents don't leave clutter only in hidden folders. More of it is in the projects
 
 - **Where to look:** Saowei reads the agents' own records (Claude Code's project list, Codex's settings and conversations, and the workspace lists in Cursor and Antigravity) and looks only in those folders, instead of searching the whole disk.
 - **What to look for:** abandoned Git worktrees, workspaces auto-created for a single conversation, dependencies and build caches, test screenshots and reports, build output, and large folders that the project keeps out of Git through `.gitignore`.
-- **What counts as abandoned:** both the whole project and the folder itself have to be idle for long enough. If the project is still in use, nothing inside it is cleaned. A change in one of the project's worktrees or submodules also counts as the project being in use, and so does a folder that can't be read. Worktrees and auto-created workspaces are judged on their own.
+- **What counts as abandoned:** both the whole project and the folder itself have to be idle for long enough. If the project is still in use, nothing inside it is selected by default, and only what can be rebuilt can be checked by hand. A change in one of the project's worktrees or submodules also counts as the project being in use, and so does a folder that can't be read. Worktrees and auto-created workspaces are judged on their own.
 - **Avoiding mistakes:** if even one file inside is tracked by Git, the folder is treated as part of the project. Common names such as `node_modules`, `target`, `dist` and `build` also need the matching project file next to them. A Python virtual environment needs a dependency manifest, and one without it isn't listed at all. Dedicated names such as `.next`, `__pycache__` and `.playwright-mcp` are matched by name alone.
 
 ## Open source projects we learned from

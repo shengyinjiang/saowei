@@ -16,6 +16,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- Dependencies, caches and build output in projects you are using can now be checked by hand when you need the space. They are never selected by default, and daily cleaning skips them.
 - Rows that can't be cleaned right now say why in words.
 - The sidebar is solid instead of translucent.
 - `clean --yes` and `stash empty --yes` only work when a person runs them in a terminal. `saowei auto` only works when daily cleaning is on.

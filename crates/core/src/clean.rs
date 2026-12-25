@@ -66,18 +66,21 @@ pub fn run_with(env: &Env, report: &Report, ids: &[String], opts: &Options, inus
     let mut projects: HashMap<&PathBuf, bool> = HashMap::new();
     for item in report.items.iter().filter(|i| ids.contains(&i.id)) {
         let rule = report.rule_of(item);
-        let changed = item.project.as_ref().is_some_and(|p| {
-            *projects
-                .entry(p)
-                .or_insert_with(|| workspace::changed_since(p, report.started))
-        });
+        // 用户明知项目在用还选了它，项目有改动是正常的。
+        let active = item.status == scan::Status::Active;
+        let changed = !active
+            && item.project.as_ref().is_some_and(|p| {
+                *projects
+                    .entry(p)
+                    .or_insert_with(|| workspace::changed_since(p, report.started))
+            });
         let ready = if changed {
             Err(crate::tr!(
                 "所在的项目在扫描之后又有改动",
                 "Its project changed since the scan"
             ))
         } else {
-            recheck(env, rule, item, inuse)
+            recheck(env, rule, item, inuse, opts.auto)
         };
         let outcome = match ready {
             Err(why) => Outcome::Skipped(why),
@@ -103,8 +106,9 @@ pub fn run_with(env: &Env, report: &Report, ids: &[String], opts: &Options, inus
     sum
 }
 
-fn recheck(env: &Env, rule: &Rule, item: &Item, inuse: &InUse) -> Result<(), String> {
-    if !item.status.cleanable() {
+fn recheck(env: &Env, rule: &Rule, item: &Item, inuse: &InUse, auto: bool) -> Result<(), String> {
+    let active = item.status == scan::Status::Active;
+    if !item.status.cleanable() || (auto && active) {
         return Err(item.status.label());
     }
     // 名单可能在扫描之后改过，重新读一遍。
@@ -125,6 +129,9 @@ fn recheck(env: &Env, rule: &Rule, item: &Item, inuse: &InUse) -> Result<(), Str
             return Err(crate::tr!("有程序在用", "In use by a program"));
         }
         newest = newest.max(fsx::measure(p).newest);
+    }
+    if active {
+        return Ok(());
     }
     if newest > item.newest || scan::is_recent(env, rule, newest) {
         return Err(crate::tr!("扫描之后又有改动", "Changed since the scan"));

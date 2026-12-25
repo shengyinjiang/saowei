@@ -313,6 +313,12 @@ impl Worker {
                         l.id == id && matches!(l.outcome, Outcome::Deleted | Outcome::Stashed | Outcome::Quarantined)
                     })
                 };
+                // 项目的大小跟着减掉，不用重新扫描。
+                for w in &mut report.workspaces {
+                    let inside = |i: &&saowei_core::scan::Item| i.workspace.as_ref() == Some(&w.path) && gone(&i.id);
+                    let freed: u64 = report.items.iter().filter(inside).map(|i| i.bytes).sum();
+                    w.bytes = w.bytes.saturating_sub(freed);
+                }
                 report.items.retain(|i| !gone(&i.id));
                 report.disk_free = sum.free_after;
                 self.archive.clone_from(&sum.archive);

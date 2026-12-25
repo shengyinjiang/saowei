@@ -18,7 +18,7 @@ pub fn summary(r: &Report) -> Value {
             let list: Vec<&Item> = r.items.iter().filter(|i| i.rule == rule.id).collect();
             let bytes: u64 = list.iter().map(|i| i.bytes).sum();
             (bytes > 0).then(|| {
-                let good = list.iter().filter(|i| i.status.cleanable());
+                let good = list.iter().filter(|i| i.status.idle());
                 json!({
                     "agent": rule.agent, "category": rule.title(), "level": rule.level,
                     "count": list.len(), "bytes": bytes, "cleanable_bytes": good.map(|i| i.reclaim).sum::<u64>(),
@@ -28,7 +28,7 @@ pub fn summary(r: &Report) -> Value {
         })
         .collect();
     let mut items: Vec<&Item> = r.items.iter().filter(|i| r.rule_of(i).level != Level::Keep).collect();
-    items.sort_by_key(|i| std::cmp::Reverse((i.status.cleanable(), i.reclaim.max(1))));
+    items.sort_by_key(|i| std::cmp::Reverse((i.status.idle(), i.reclaim.max(1))));
     let more = items.len().saturating_sub(TOP);
     let items: Vec<Value> = items
         .into_iter()
@@ -37,7 +37,7 @@ pub fn summary(r: &Report) -> Value {
             let rule = r.rule_of(i);
             json!({
                 "path": i.path, "agent": rule.agent, "category": rule.title(), "level": rule.level,
-                "bytes": i.bytes, "cleanable_bytes": if i.status.cleanable() { i.reclaim } else { 0 },
+                "bytes": i.bytes, "cleanable_bytes": if i.status.idle() { i.reclaim } else { 0 },
                 "idle_days": (r.taken_at - i.newest).max(0) / 86400,
                 "status": serde_json::to_value(&i.status).map(|v| v["kind"].clone()).unwrap_or_default(),
                 "note": i.status.label(),

@@ -23,6 +23,8 @@ pub enum Status {
     Ready,
     /// 可以清，但里面有成果，要先看一眼。
     HasOutcome,
+    /// 所在的项目最近还在用，但清掉能重新生成。默认不勾，用户可以自己选。
+    Active,
     /// 最近改动过。
     Recent,
     /// 有程序在用。
@@ -38,7 +40,13 @@ pub enum Status {
 }
 
 impl Status {
+    /// 允许清，包括要用户自己选的。
     pub fn cleanable(&self) -> bool {
+        self.idle() || *self == Status::Active
+    }
+
+    /// 没有在用，可以清。
+    pub fn idle(&self) -> bool {
         matches!(self, Status::Ready | Status::HasOutcome)
     }
 
@@ -46,6 +54,7 @@ impl Status {
         match self {
             Status::Ready => crate::tr!("可以清", "Can be cleaned"),
             Status::HasOutcome => crate::tr!("里面有成果", "Holds your work"),
+            Status::Active => crate::tr!("项目最近还在用，可以自己选", "Project in use, your choice"),
             Status::Recent => crate::tr!("最近还在用", "Used recently"),
             Status::InUse => crate::tr!("有程序在用", "In use by a program"),
             Status::NeedsQuit(app) => crate::tr!("退出 {app} 后可清", "Quit {app} first"),
@@ -312,7 +321,12 @@ fn status_of(env: &Env, rule: &Rule, f: &Found, inuse: &InUse) -> Status {
         return Status::Protected(crate::tr!("有内容没有权限读取", "Some of it can't be read"));
     }
     if is_recent(env, rule, f.usage.newest) {
-        return Status::Recent;
+        // 依赖、缓存这类能重新生成，磁盘不够时让用户自己决定。
+        return if rule.kind == Kind::Workspace {
+            Status::Active
+        } else {
+            Status::Recent
+        };
     }
     if let Some(why) = &f.blocker {
         return Status::Protected(why.clone());

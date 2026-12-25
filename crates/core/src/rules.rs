@@ -180,6 +180,12 @@ impl Rule {
             };
             let n = self.idle_hours / 24;
             c.push(crate::tr!("{who}{n} 天没有改动", "{who}unchanged for {n} days"));
+            if self.kind == Kind::Workspace {
+                c.push(crate::tr!(
+                    "还在用的项目要自己勾",
+                    "check it yourself if the project is in use"
+                ));
+            }
         } else if self.idle_hours > 0 {
             let n = self.idle_hours;
             let unit = if n == 1 { "hour" } else { "hours" };

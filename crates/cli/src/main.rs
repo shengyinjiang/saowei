@@ -334,7 +334,7 @@ fn print_report(r: &Report, all: bool) {
                 continue;
             }
             let bytes = human(items.iter().map(|i| i.bytes).sum());
-            let ready: Vec<_> = items.iter().filter(|i| i.status.cleanable()).collect();
+            let ready: Vec<_> = items.iter().filter(|i| i.status.idle()).collect();
             let can = human(ready.iter().map(|i| i.reclaim).sum());
             let (level, name, n, m, id) = (rule.level.label(), rule.title(), items.len(), ready.len(), &rule.id);
             println!(
@@ -374,7 +374,7 @@ fn do_clean(env: &Env, set: &RuleSet, f: &Flags) -> Result<(), String> {
         .iter()
         .filter(|i| f.agent.as_deref().is_none_or(|a| report.agent_of(i) == a))
         .filter(|i| match &f.rule {
-            Some(id) => &i.rule == id && i.status.cleanable(),
+            Some(id) => &i.rule == id && i.status.idle(),
             None => i.preselect,
         })
         .collect();

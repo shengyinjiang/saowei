@@ -37,7 +37,7 @@ Runs on Apple silicon and Intel Macs with macOS 14.5 or later. You can also [bui
 | Cursor | Editor caches, logs, old command-line versions |
 | Lingma | Old versions, temporary files, code indexes |
 | ego lite | Browser caches |
-| Projects the agents worked in | Abandoned Git worktrees, dependencies and build output in idle projects, test screenshots, large folders not in Git |
+| Projects the agents worked in | Abandoned Git worktrees, project dependencies and build output, test screenshots, large folders not in Git |
 | Shared developer caches | npm, npx, Bun and pip downloads |
 
 Saowei finds your projects by reading the agents' own records. It doesn't search the whole disk.
@@ -47,7 +47,7 @@ Every rule is in [`rules.toml`](crates/core/rules/rules.toml). For a readable ve
 ## Safety principles
 
 1. **Only report space you will really get back.** APFS clones look large but free nothing when deleted. Saowei reads how much space each file holds on its own, and counts hard links once.
-2. **Leave alone what is in use.** Anything a program has open, anything changed recently, and anything whose app is still running is skipped. If Saowei can't tell, it treats the item as in use.
+2. **Leave alone what is in use.** Anything a program has open, anything changed recently, and anything whose app is still running is skipped. If Saowei can't tell, it treats the item as in use. There is one exception: dependencies, caches and build output can be rebuilt, so you can check them by hand in a project you are using when you need the space. They are never selected by default, and daily cleaning skips them.
 3. **Rescue your work first.** Scratch folders that hold reports, videos, documents, design files or archives aren't selected by default. Saowei can copy those files to `~/Saowei Archive` first and compare them byte by byte. If the copy fails, the folder isn't cleaned.
 4. **What you clean can be put back, and everything is logged.** Cleaned items move to a holding area instead of being deleted. If the log can't be written, nothing is touched.
 

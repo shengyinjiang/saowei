@@ -31,6 +31,7 @@ You only look and suggest. The user does the cleaning in Saowei.
 
 - Anything whose `status` is not `ready` or `has_outcome` can't be cleaned right now. `note` says why.
 - `has_outcome` means there are reports, videos or documents inside. Suggest saving them first.
+- `active` means the project was used recently, but the content can be rebuilt (dependencies, caches and so on). When disk space is tight you can suggest that the user check it themselves. Say that they need to reinstall or rebuild afterwards, and to stop any running dev server first.
 - When `complete` is `false`, Saowei couldn't tell which files are in use, so every item shows as not cleanable. This is common when you run in a sandbox, and the user doesn't need to scan again: go by `level`, size and `idle_days`, and say that use wasn't checked. Saowei checks again before cleaning.
 - Places in `not_scanned` couldn't be read. Tell the user something is missing and ask them to open Saowei and click the lock on the Overview page to see how to allow it. Your own sandbox may also be the reason, so say so if it applies.
 - If the command isn't found, Saowei may have moved. Ask the user to open Saowei and copy the install message again.
