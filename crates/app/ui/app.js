@@ -372,9 +372,11 @@ function more(key, n, rest) {
   const tip = `${L('再显示一些', 'Show more')}\n${L(`还有 ${rest} 项`, `${rest} more`)}`;
   return el('button', { className: 'more', 'data-tip': tip, 'aria-label': tip, onclick: () => { state.listed.set(key, n + 200); render(); } }, glyph('chevron-down'));
 }
+/** 列表里显示的大小：能清的显示能腾出多少，不能清的显示占多少。排序也按它。 */
+const shownSize = (i) => (cleanable(i) ? i.reclaim : i.bytes);
 function itemList(key, list) {
   const n = state.listed.get(key) || 60;
-  const sorted = [...list].sort((a, b) => cleanable(b) - cleanable(a) || b.bytes - a.bytes);
+  const sorted = [...list].sort((a, b) => cleanable(b) - cleanable(a) || shownSize(b) - shownSize(a));
   return el('div', { className: 'items' }, ...sorted.slice(0, n).map(itemRow), sorted.length > n ? more(key, n, sorted.length - n) : null);
 }
 /** 路径前半段淡，太长时从前半段省略；最后一段完整显示。 */
@@ -392,7 +394,7 @@ function itemRow(i) {
     pathText(i.shown),
     s ? glyph(s, statusText(i.status) + found) : el('span'),
     el('span', { className: 'soft r', 'data-tip': L('多久没动', 'Last changed') }, days(i.newest)),
-    el('span', shared ? { className: 'r', 'data-tip': shared } : { className: 'r' }, size(cleanable(i) ? i.reclaim : i.bytes)),
+    el('span', shared ? { className: 'r', 'data-tip': shared } : { className: 'r' }, size(shownSize(i))),
     button('folder-open', L('在访达中显示', 'Show in Finder'), () => send({ cmd: 'reveal', id: i.id })));
 }
 
