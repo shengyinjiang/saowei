@@ -2,7 +2,7 @@
 
 # Saowei: Roadmap
 
-## 0.1 (now): safe to use
+## Now: safe to use
 
 - Scanning, cleaning, the holding area, putting things back, archiving your work, and growth history
 - Projects: finds the folders agents have worked in from the agents' own records, then cleans up abandoned worktrees, auto-created workspaces, dependencies in idle projects, and test output
@@ -11,12 +11,12 @@
 - Daily cleaning (off by default)
 - A desktop app and a command-line tool, in Simplified Chinese and English
 
-## 0.2: nothing to keep an eye on
+## Next: nothing to keep an eye on
 
 - A menu bar icon that shows how much space was used today and alerts you when it passes a limit you set
 - A growth chart, so you can see which day, and which agent, caused a jump
 
-## 0.3: less clutter in the first place
+## Later: less clutter in the first place
 
 - A `keep/` folder convention: agents put the results worth keeping there, and Saowei never cleans it
 - A `.run.json` note for each batch of tasks: who generated it, which files are your work, and when it can be cleaned

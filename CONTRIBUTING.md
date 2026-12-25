@@ -106,6 +106,12 @@ Then update the English version, `docs/rules.md`. It links to the Chinese one at
 SAOWEI_LANG=en cargo run -q -p saowei-cli -- rules --md > docs/rules.md
 ```
 
+## Versions and releases
+
+Versions are dates: year, month and day, and the release of that day. `26.1225.1` is the first release on December 25, 2026, and January 3, 2027 starts with `27.103.1` (no leading zeros).
+
+To release: change `version` in `Cargo.toml`, run `cargo build` so `Cargo.lock` follows, add a section to `CHANGELOG.md`, then push a tag such as `v26.1225.1`. GitHub builds the installer and publishes it to Releases.
+
 ## Before you open a pull request
 
 - `cargo fmt --all` leaves no changes.
@@ -211,6 +217,12 @@ SAOWEI_LANG=zh cargo run -q -p saowei-cli -- rules --md > docs/清理清单.md
 ```bash
 SAOWEI_LANG=en cargo run -q -p saowei-cli -- rules --md > docs/rules.md
 ```
+
+## 版本号和发布
+
+版本号是日期：年、月日、当天第几版。`26.1225.1` 是 2026 年 12 月 25 日的第一版；2027 年 1 月 3 日从 `27.103.1` 开始（前面不补 0）。
+
+发布时：改 `Cargo.toml` 里的 `version`，跑一次 `cargo build` 让 `Cargo.lock` 跟上，在 `CHANGELOG.md` 加一节，再推送 `v26.1225.1` 这样的标签。GitHub 会自动打包并发到 Releases。
 
 ## 提交 PR 之前
 

@@ -10,7 +10,7 @@ Saowei is a small Mac app plus a command-line tool, written in Rust. It needs ma
 
 ## Status
 
-This is version 0.1, an early release. Please read this before you use it:
+This is an early release. Please read this before you use it:
 
 - It has only been used on the author's own Mac.
 - The app isn't signed with an Apple developer certificate or notarized.

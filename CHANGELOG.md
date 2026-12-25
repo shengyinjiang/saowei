@@ -2,7 +2,15 @@
 
 All notable changes to Saowei are recorded here.
 
-The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions are dates: `26.1225.1` is the first release on December 25, 2026.
+
+## [26.1225.1] - 2026-12-25
+
+### Changed
+
+- Versions are now dates (year, month and day, release of the day).
+- Agent and project pages are one list: check a row to clean it, click a row to open it. The tiles above the list are gone.
+- The confirmation window follows the "delete right away" checkbox, and buttons say that nothing is cleaned until you confirm.
 
 ## [0.1.0] - 2026-12-25
 
