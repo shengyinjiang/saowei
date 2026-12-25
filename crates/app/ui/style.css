@@ -14,9 +14,6 @@
 }
 /* 跟随"系统设置"里选的强调色。 */
 @supports (color: -apple-system-control-accent) { :root { --blue: -apple-system-control-accent; } }
-html.vibrant body { background: transparent; }
-/* 毛玻璃上再盖一层底色，壁纸再花，图标也看得清。 */
-html.vibrant aside { background: light-dark(rgb(246 246 246 / .78), rgb(34 34 36 / .72)); }
 * { box-sizing: border-box; margin: 0; }
 html, body { height: 100%; overflow: hidden; }
 body {
@@ -103,6 +100,7 @@ dialog::backdrop { background: rgb(0 0 0 / .22); }
 dialog h2 { font-size: 13px; font-weight: 700; margin-bottom: 12px; }
 /* 弹窗里的说明和勾选项共用两列：左边是名称或勾选框，右边是文字 */
 dialog { --name: 5.5em; } html[lang=en] dialog { --name: 9.5em; }
+dialog p + p { margin-top: 10px; }
 dialog dl { display: grid; grid-template-columns: var(--name) 1fr; gap: 8px 14px; }
 dialog dt { font-weight: 500; } dialog dd { color: var(--soft); }
 dialog label { display: grid; grid-template-columns: var(--name) 1fr; gap: 0 14px; margin-top: 12px; }

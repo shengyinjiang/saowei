@@ -4,9 +4,10 @@ use saowei_core::clean::{self, Options, Outcome};
 use saowei_core::env::{Env, local_stamp};
 use saowei_core::fsx::human;
 use saowei_core::i18n::{self, pick};
-use saowei_core::rules::RuleSet;
+use saowei_core::rules::{Kind, RuleSet};
 use saowei_core::scan::{self, Report};
-use saowei_core::{auto, history, log, quarantine, tr};
+use saowei_core::{advise, auto, history, log, quarantine, tr};
+use std::io::IsTerminal;
 use std::process::ExitCode;
 
 const HELP_ZH: &str = "扫尾：清理 AI Agent 留在 Mac 上的垃圾数据
@@ -26,7 +27,11 @@ const HELP_ZH: &str = "扫尾：清理 AI Agent 留在 Mac 上的垃圾数据
   saowei auto                         定时任务用：删除到期内容，再清一遍\"放心清\"
   saowei growth                       和一天前比，各 Agent 多用了多少
   saowei rules [--md]                 列出全部清理规则
+  saowei advise                       给 Agent 看的清单，只读
+  saowei skill                        给 Agent 的说明书（技能）
   saowei lang [system|zh|en]          查看或设置语言。system 是跟随系统
+
+真正清理（--yes）只能由你在终端里运行，Agent 和脚本运行会被拒绝。
 ";
 
 const HELP_EN: &str = "Saowei: clean up what AI agents leave behind on your Mac
@@ -46,7 +51,11 @@ Usage:
   saowei auto                         For the schedule: delete expired items, then clean Safe items
   saowei growth                       What each agent added since a day ago
   saowei rules [--md]                 List every cleaning rule
+  saowei advise                       A read-only list for agents
+  saowei skill                        The skill that tells agents how to use it
   saowei lang [system|zh|en]          Show or set the language. system follows macOS
+
+Cleaning for real (--yes) only works when you run it in a terminal, not from agents or scripts.
 ";
 
 fn help() -> &'static str {
@@ -130,6 +139,16 @@ fn run(args: &[String]) -> Result<(), String> {
                 print_report(&report, f.has("--all"));
             }
         }
+        "advise" => {
+            parse(rest, &[])?;
+            let list = advise::summary(&scan::run(&Env::detect()?, &set));
+            println!("{}", serde_json::to_string_pretty(&list).map_err(|e| e.to_string())?);
+        }
+        "skill" => {
+            parse(rest, &[])?;
+            let bin = std::env::current_exe().map_err(|e| e.to_string())?;
+            print!("{}", advise::skill(&bin));
+        }
         "clean" => {
             let f = parse(rest, &["--agent", "--rule", "--rescue", "--now", "--yes"])?;
             do_clean(&Env::detect()?, &set, &f)?;
@@ -157,6 +176,12 @@ fn run(args: &[String]) -> Result<(), String> {
         "auto" => {
             parse(rest, &[])?;
             let env = Env::detect()?;
+            if !auto::turned_on(&env) {
+                return Err(tr!(
+                    "每天自动清理没有打开。请先在扫尾里打开。",
+                    "Daily cleaning is off. Turn it on in Saowei first."
+                ));
+            }
             let text = match auto::run(&env, &set)? {
                 auto::Outcome::Unknown => tr!(
                     "没查到哪些文件正在用，今天跳过。",
@@ -240,6 +265,18 @@ fn run(args: &[String]) -> Result<(), String> {
         }
     }
     Ok(())
+}
+
+/// 真正清理要有人在终端前。Agent 和脚本运行命令时没有终端，会在这里停下。
+/// 这只挡误操作：能随意运行命令的程序，总有别的办法删文件。
+fn need_person() -> Result<(), String> {
+    if std::io::stdin().is_terminal() {
+        return Ok(());
+    }
+    Err(tr!(
+        "真正清理要由用户自己来：打开扫尾点清理，或在终端里运行这条命令。Agent 只能查看和给建议。",
+        "Cleaning is up to the user: click Clean in Saowei, or run this command in a terminal. Agents can only look and suggest."
+    ))
 }
 
 fn change(v: i64) -> String {
@@ -336,7 +373,9 @@ fn do_clean(env: &Env, set: &RuleSet, f: &Flags) -> Result<(), String> {
     }
     if !f.has("--yes") {
         for i in &picked {
-            let how = if i.quarantine {
+            let how = if report.rule_of(i).kind == Kind::Worktree {
+                pick("移除，分支保留", "remove, keep branch")
+            } else if i.quarantine {
                 pick("移到暂存区", "hold until emptied")
             } else {
                 pick("暂存 3 天", "hold 3 days")
@@ -353,6 +392,7 @@ fn do_clean(env: &Env, set: &RuleSet, f: &Flags) -> Result<(), String> {
         );
         return Ok(());
     }
+    need_person()?;
     let ids: Vec<String> = picked.iter().map(|i| i.id.clone()).collect();
     let _lock = auto::lock(env)?;
     let opts = Options {
@@ -426,6 +466,7 @@ fn do_stash(env: &Env, set: &RuleSet, f: &Flags) -> Result<(), String> {
             );
         }
         ["empty"] => {
+            need_person()?;
             let mut freed = 0;
             for e in &list {
                 freed += quarantine::purge(env, &e.id)?;

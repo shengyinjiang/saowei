@@ -6,11 +6,12 @@ use saowei_core::clean::{self, Options, Outcome};
 use saowei_core::i18n::pick;
 use saowei_core::rules::RuleSet;
 use saowei_core::scan::{self, Report};
-use saowei_core::{Env, auto, history, log, quarantine};
+use saowei_core::{Env, advise, auto, history, log, quarantine};
 use serde::Deserialize;
 use serde_json::{Value, json};
+use std::io::Write;
 use std::path::PathBuf;
-use std::process::Command;
+use std::process::{Command, Stdio};
 use std::sync::mpsc;
 use tao::dpi::LogicalSize;
 use tao::event::{Event, WindowEvent};
@@ -30,6 +31,7 @@ enum Request {
     Reveal { id: String },
     Auto { on: bool },
     Lang { value: String },
+    Skill,
     Drag,
 }
 
@@ -76,27 +78,17 @@ fn main() {
         .with_title_hidden(true)
         .with_titlebar_transparent(true)
         .with_fullsize_content_view(true)
-        .with_transparent(true)
         .with_inner_size(LogicalSize::new(900.0, 640.0))
         .with_min_inner_size(LogicalSize::new(720.0, 520.0))
         .build(&events)
         .expect("窗口打不开");
-    // 侧栏用系统的毛玻璃材质，和访达、系统设置一样。
-    let vibrant =
-        window_vibrancy::apply_vibrancy(&window, window_vibrancy::NSVisualEffectMaterial::Sidebar, None, None).is_ok();
 
     let webview = WebViewBuilder::new()
         .with_html(page())
-        .with_transparent(vibrant)
         .with_initialization_script(format!(
-            "window.LANG = '{}'; window.LANG_CHOICE = '{}'; {}",
+            "window.LANG = '{}'; window.LANG_CHOICE = '{}';",
             pick("zh", "en"),
             saowei_core::i18n::choice(),
-            if vibrant {
-                "document.documentElement.classList.add('vibrant');"
-            } else {
-                ""
-            }
         ))
         .with_ipc_handler(move |msg| {
             match serde_json::from_str::<Request>(msg.body()) {
@@ -263,6 +255,13 @@ impl Worker {
                 Err(e) => vec![error(e)],
             },
             Request::Drag => vec![],
+            Request::Skill => vec![match copy_skill() {
+                Ok(()) => notice(saowei_core::tr!(
+                    "已复制，去粘贴给 Agent",
+                    "Copied. Paste it to your agent"
+                )),
+                Err(e) => error(e),
+            }],
             Request::Auto { on } => {
                 let done = match program() {
                     Some(p) if on => auto::enable(&env, &p),
@@ -421,6 +420,29 @@ fn base64(data: &[u8]) -> String {
 fn program() -> Option<PathBuf> {
     let p = std::env::current_exe().ok()?.with_file_name("saowei");
     p.is_file().then_some(p)
+}
+
+/// 把安装技能的那段话放进剪贴板。
+fn copy_skill() -> Result<(), String> {
+    let failed = || saowei_core::tr!("没复制成功，请再试一次", "Couldn't copy. Try again");
+    let bin = program().ok_or(saowei_core::tr!(
+        "找不到命令行程序，请用打包好的扫尾打开",
+        "Can't find the command-line tool. Open the packaged Saowei app instead."
+    ))?;
+    let text = advise::install_text(&bin)?;
+    let mut copy = Command::new("/usr/bin/pbcopy")
+        .env("LC_CTYPE", "UTF-8")
+        .stdin(Stdio::piped())
+        .spawn()
+        .map_err(|_| failed())?;
+    let wrote = copy
+        .stdin
+        .take()
+        .is_some_and(|mut i| i.write_all(text.as_bytes()).is_ok());
+    match copy.wait() {
+        Ok(s) if wrote && s.success() => Ok(()),
+        _ => Err(failed()),
+    }
 }
 
 fn is_demo() -> bool {

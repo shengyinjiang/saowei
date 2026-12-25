@@ -88,6 +88,11 @@ fn plist_path(env: &Env) -> PathBuf {
     env.home.join("Library/LaunchAgents").join(format!("{}.plist", label()))
 }
 
+/// 用户有没有在扫尾里打开过自动清理。
+pub fn turned_on(env: &Env) -> bool {
+    plist_path(env).is_file()
+}
+
 /// 是否已经打开，并且指向现在这个程序。应用挪过位置后要重新打开。
 pub fn enabled(env: &Env, program: &Path) -> bool {
     fs::read_to_string(plist_path(env)).is_ok_and(|t| t.contains(&format!("<string>{}</string>", xml(program))))

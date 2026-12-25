@@ -100,6 +100,8 @@ saowei stash empty --yes         # Empty the holding area. This can't be undone
 saowei log                       # What was touched, and when
 saowei growth                    # What each agent added since about a day ago
 saowei rules                     # List every rule
+saowei advise                    # A read-only list for agents
+saowei skill                     # The skill that tells agents how to use Saowei
 ```
 
 Two more options for `clean`:
@@ -107,7 +109,14 @@ Two more options for `clean`:
 - `--rescue` copies reports, videos and other work to `~/Saowei Archive` first.
 - `--now` deletes Safe items right away instead of holding them.
 
-`saowei auto` is the command the daily schedule runs. It cleans without asking, so you don't normally run it yourself.
+`--yes` only works when you run it in a terminal. Agents and scripts are refused. `saowei auto` is the command the daily schedule runs, and it only works when daily cleaning is on.
+
+## Ask an agent
+
+Not sure what to clean? Click the robot icon on the Overview page, copy the message, and paste it to Claude Code or Codex. It installs the Saowei skill, takes a look, and tells you what it suggests cleaning and keeping. After that, just ask it to check what can be cleaned with Saowei.
+
+- It only suggests. You still do the cleaning in Saowei. Refusing `--yes` prevents mistakes, but it can't hold back an agent that is free to run any command, so don't let it skip permission prompts.
+- Saowei itself never goes online. The agent does read folder names, and those go to the AI service behind it.
 
 ## Daily cleaning
 

@@ -6,6 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Ask an agent: copy a message, paste it to Claude Code or Codex, and it installs the Saowei skill and suggests what to clean. New commands `saowei advise` (read-only list) and `saowei skill`.
+
+### Changed
+
+- The sidebar is solid instead of translucent.
+- `clean --yes` and `stash empty --yes` only work when a person runs them in a terminal. `saowei auto` only works when daily cleaning is on.
+- The command-line preview says when a worktree will be removed instead of held.
+
 ### Fixed
 
 - The confirmation window keeps its size when "delete right away" is checked, and its text is shorter.

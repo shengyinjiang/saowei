@@ -264,7 +264,16 @@ function home() {
       el('button', {
         className: 'ib toggle', 'aria-pressed': String(on), 'aria-label': daily, 'aria-disabled': String(!allowed && !on), 'data-tip': dailyTip,
         onclick: () => (allowed || on ? send({ cmd: 'auto', on: !on }) : toast(L('先手动清理一次，确认没有误删，再打开自动清理', 'Clean once by hand first and check nothing was removed by mistake. Then you can turn this on.'))),
-      }, glyph('timer'))));
+      }, glyph('timer')), button('robot', L('让 Agent 帮你看\n复制一段话，粘贴给它就行', 'Ask an agent\nCopy a message and paste it to your agent'), askAgent)));
+}
+/** 复制一段话给 Agent，它会自己装好技能，看完给建议。 */
+function askAgent() {
+  dialog(el('h2', {}, L('让 Agent 帮你看有什么能清', 'Ask an agent what to clean')),
+    el('p', {}, L('复制一段话，粘贴给 Claude Code 或 Codex。它会装好扫尾的技能，看完给你建议。', 'Copy a message and paste it to Claude Code or Codex. It installs the Saowei skill, takes a look and tells you what it suggests.')),
+    el('p', { className: 'soft' }, L('它只给建议，清理还是你自己点。它会读到文件夹名称，这些会发给它背后的 AI 服务。', 'It only suggests. You still do the cleaning. It reads folder names, which go to the AI service behind it.')),
+    el('div', { className: 'buttons' },
+      el('button', { className: 'plain', onclick: close }, L('取消', 'Cancel')),
+      el('button', { className: 'main', onclick: () => { close(); send({ cmd: 'skill' }); } }, L('复制', 'Copy'))));
 }
 /** 选语言。三个选项用各自的语言写，不管现在是什么语言都认得出。 */
 function chooseLang() {
