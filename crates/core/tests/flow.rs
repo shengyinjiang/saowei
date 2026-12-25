@@ -994,3 +994,62 @@ fn asks_once_for_apps_owned_by_someone_else() {
     assert!(s.lines.iter().all(|l| matches!(l.outcome, Outcome::Skipped(_))));
     assert!(one.exists() && two.exists());
 }
+
+#[test]
+fn finds_data_kept_under_other_names() {
+    let lab = Lab::new(0);
+    let chrome = app(&lab, "Google Chrome", "com.google.Chrome");
+    app(&lab, "Google Earth", "com.google.Earth");
+    app(&lab, "Idea", "com.jetbrains.intellij");
+    app(&lab, "Raw", "com.github.Electron");
+    let talk = app(&lab, "DingTalk", "5ZSL2CJU2T.com.dingtalk.mac");
+    // 应用里自带的组件：同一组的算，别家的不算
+    let inner = |app: &str, at: &str, id: &str| {
+        let plist =
+            format!(r#"<plist version="1.0"><dict><key>CFBundleIdentifier</key><string>{id}</string></dict></plist>"#);
+        lab.home(
+            &format!("Applications/{app}.app/Contents/{at}/Contents/Info.plist"),
+            &plist,
+        );
+    };
+    inner("DingTalk", "Frameworks/Live.app", "5ZSL2CJU2T.com.dingtalk.mac.tblive");
+    inner("DingTalk", "Frameworks/Meet.app", "5ZSL2CJU2T.com.dingtalk.meeting");
+    inner("Google Chrome", "Frameworks/Updater.app", "com.google.GoogleUpdater");
+    let ours = [
+        lab.home("Library/Containers/5ZSL2CJU2T.com.dingtalk.mac.tblive/a", "x"),
+        lab.home("Library/Caches/5ZSL2CJU2T.com.dingtalk.meeting/a", "x"),
+        lab.home("Library/Application Support/DingTalkMac/a", "x"),
+        lab.home("Library/Application Support/Google/Chrome/a", "x"),
+        lab.home("Library/Caches/Google/Chrome/a", "x"),
+        lab.home("Library/Application Support/Google/Earth/a", "x"),
+        lab.home("Library/Application Support/JetBrains/IntelliJIdea2023.2/a", "x"),
+        lab.home("Library/Application Support/Caches/idea-updater/a", "x"),
+    ];
+    let not_ours = [
+        lab.home("Library/Caches/com.google.GoogleUpdater/a", "共用"),
+        lab.home("Library/Application Support/Google/别的/a", "共用"),
+        lab.home("Library/Application Support/dingtalkish/a", "别的"),
+        lab.home("Library/Application Support/JetBrains/IntelliJIdeaPlugins/a", "别的"),
+        lab.home("Library/Preferences/com.github.Electron.plist", "共用"),
+    ];
+    let list = apps::list(&lab.env);
+    let owners = |p: &Path| {
+        list.iter()
+            .filter(|a| a.parts.iter().any(|x| p.starts_with(&x.path)))
+            .count()
+    };
+    assert!(ours.iter().all(|p| owners(p) == 1), "{list:#?}");
+    assert!(not_ours.iter().all(|p| owners(p) == 0), "{list:#?}");
+    assert!(chrome.exists() && talk.exists());
+}
+
+#[test]
+fn a_folder_holding_another_apps_data_is_left_out() {
+    let lab = Lab::new(0);
+    app(&lab, "Acme", "com.maker.acme");
+    app(&lab, "Tool", "com.acme.Tool");
+    lab.home("Library/Application Support/Acme/Tool/a", "Tool 的");
+    let list = apps::list(&lab.env);
+    let parts = |n: &str| list.iter().find(|a| a.name == n).unwrap().parts.len();
+    assert_eq!((parts("Acme"), parts("Tool")), (1, 2));
+}

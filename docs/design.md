@@ -50,9 +50,10 @@ The interface can only pass item IDs to the core, never paths.
 ## Uninstalling apps
 
 - **What is listed:** apps in `/Applications` and `~/Applications`. Apple's own apps and Saowei aren't listed.
-- **How leftovers are found:** only places that match the app's bundle ID (such as `com.example.app`) or its name exactly. Similar names are never guessed. Places that match two apps, and shared folders such as `Google` or `Microsoft`, are left out.
+- **How leftovers are found:** only places with solid evidence, never similar names: the app's bundle ID (such as `com.example.app`), the IDs of components it ships from the same group, its exact name, `vendor/name` (such as `Google/Chrome`), `name-updater`, and a hand-checked list (`KNOWN` in `apps.rs`). Places that match two apps, and shared folders such as `Google` or `Microsoft`, are left out.
 - **How it is removed:** every part has its own checkbox. Checked parts move to the holding area and stay until you empty it, because they may hold your data. Everything is looked up and checked again first. Nothing is touched if the app is running, if that can't be checked, or if you chose to never clean it.
 - **Apps that need a password:** they show a lock. macOS asks for an administrator password once for all of them, and Saowei never sees it. The permission is used for one thing only: making you the owner of those apps. Moving, putting back and deleting then work as usual. An app you put back stays yours.
+- **What can't be read:** macOS protects the data of some apps, and it can't be read without Full Disk Access. The page says how many apps are affected, and a click takes you to the setting. Everything else works without it.
 - **What it can't do:** data shared by several apps in `Group Containers` isn't listed.
 
 ## Projects

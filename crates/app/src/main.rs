@@ -66,7 +66,11 @@ enum Request {
         dir: PathBuf,
     },
     /// 打开系统设置里的文件夹权限。
-    Privacy,
+    Privacy {
+        /// 要“完全磁盘访问权限”，不只是几个文件夹。
+        #[serde(default)]
+        all: bool,
+    },
     /// 每个 Agent 一共占多少。
     Usage,
     /// 装了哪些应用。
@@ -394,9 +398,16 @@ impl Worker {
                 Err(e) => vec![error(e)],
             },
             Request::Drag => vec![],
-            Request::Privacy => {
+            Request::Privacy { all } => {
+                let pane = if all {
+                    "Privacy_AllFiles"
+                } else {
+                    "Privacy_FilesAndFolders"
+                };
                 let _ = Command::new("/usr/bin/open")
-                    .arg("x-apple.systempreferences:com.apple.preference.security?Privacy_FilesAndFolders")
+                    .arg(format!(
+                        "x-apple.systempreferences:com.apple.preference.security?{pane}"
+                    ))
                     .status();
                 vec![]
             }

@@ -754,10 +754,23 @@ function partCheck(list, label) {
 function appsPage() {
   if (!state.apps) return waiting();
   if (!state.apps.length) return nothing('squares-four', L('没有找到应用', 'No apps found'));
+  const hidden = state.apps.filter((a) => a.parts.some(sealed));
   const list = [...state.apps].sort(inOrder(() => 0, bytes, (a) => a.used || 0));
   return el('div', {},
-    el('div', { className: 'head' }, glyph('squares-four'), el('h1', {}, L('应用', 'Apps')), el('span', { className: 'gap' }), figure(L('一共', 'Total'), sum(list, bytes))),
+    el('div', { className: 'head' }, glyph('squares-four'), el('h1', {}, L('应用', 'Apps')), el('span', { className: 'gap' }),
+      hidden.length ? el('button', { className: 'chip warn', 'data-tip': L('没有权限', 'No permission'), onclick: () => showSealed(hidden) }, glyph('lock'), L(`${hidden.length} 个没读全`, `${hidden.length} not fully read`)) : null,
+      figure(L('一共', 'Total'), sum(list, bytes))),
     el('div', { className: 'hint' }, el('span', { className: 'gap' }), sorter()), ...list.map(appRow));
+}
+/** 系统看管的数据，没有“完全磁盘访问权限”就读不到。 */
+const sealed = (p) => p.partial && p.shown.startsWith('~/Library/Containers/');
+function showSealed(list) {
+  dialog(el('h2', {}, L(`有 ${list.length} 个应用的数据没有权限读`, `No permission to read the data of ${list.length === 1 ? '1 app' : `${list.length} apps`}`)),
+    el('ul', { className: 'places' }, ...list.slice(0, 8).map((a) => el('li', {}, state.icons[a.id] ? el('img', { className: 'app', src: state.icons[a.id], alt: '' }) : glyph('squares-four'), el('span', {}, a.name)))),
+    list.length > 8 ? el('p', { className: 'soft' }, L(`还有 ${list.length - 8} 个`, `${list.length - 8} more`)) : null,
+    el('p', { className: 'soft' }, L('在系统设置里给扫尾打开“完全磁盘访问权限”，再重新打开扫尾。', 'Give Saowei Full Disk Access in System Settings, then reopen it.')),
+    el('div', { className: 'buttons' }, el('button', { className: 'plain', onclick: close }, L('以后再说', 'Not now')),
+      el('button', { className: 'main', onclick: () => { close(); send({ cmd: 'privacy', all: true }); } }, L('打开系统设置', 'Open System Settings'))));
 }
 function appRow(a) {
   const key = `app-${a.id}`;
