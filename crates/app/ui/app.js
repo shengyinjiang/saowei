@@ -77,6 +77,8 @@ window.saowei = {
       state.picked = new Set([...state.picked].filter((id) => alive.has(id)));
       state.busy = false;
       render();
+      // 扫描完、清理完，占用跟着重新量。
+      if (state.view === 'usage') send({ cmd: 'usage' });
     } else if (m.type === 'stash') {
       state.stash = m.data;
       state.log = m.log;
@@ -470,11 +472,15 @@ function pickedHere() {
   if (!state.report) return [];
   const all = state.report.items.filter((i) => state.picked.has(i.id) && cleanable(i));
   if (state.view === 'home') return all;
+  if (state.view === 'usage') {
+    const shown = new Set((state.usage || []).map((u) => u.agent));
+    return all.filter((i) => shown.has(ruleOf(i).agent));
+  }
   const mine = new Set(state.report.workspaces.filter((w) => state.view === 'workspace' || w.agents.includes(state.view)).map((w) => w.path));
   return all.filter((i) => ruleOf(i).agent === state.view || mine.has(i.workspace));
 }
 function renderFoot() {
-  const list = state.report && !state.busy && !['home', 'stash', 'log', 'rules', 'usage'].includes(state.view) ? pickedHere() : [];
+  const list = state.report && !state.busy && !['home', 'stash', 'log', 'rules'].includes(state.view) ? pickedHere() : [];
   $('clean').hidden = !list.length;
   if (!list.length) return;
   const total = size(sum(list, free));
@@ -629,6 +635,22 @@ function logPage() {
 }
 
 /* ── 清理清单：这一页是给人读的说明，保留文字 ── */
+/** 占用页的勾选框：勾上时只选“放心清”的，“要你看”的要点进去自己选；取消时全部取消。 */
+function safeCheck(agent, good) {
+  const safe = good.filter((i) => i.preselect);
+  const on = good.filter((i) => state.picked.has(i.id));
+  if (!safe.length && !on.length) return el('span');
+  const tip = L(`清理 ${agentName(agent)}\n只勾放心清的。要你看的，点进去自己选`, `Clean ${agentName(agent)}\nSelects Safe items only. Open the row to choose the ones to review`);
+  const c = el('input', {
+    type: 'checkbox', checked: on.length > 0, 'aria-label': tip, 'data-tip': tip,
+    onchange: () => {
+      if (on.length) on.forEach((i) => state.picked.delete(i.id)); else safe.forEach((i) => state.picked.add(i.id));
+      render();
+    },
+  });
+  c.indeterminate = on.length > 0 && safe.some((i) => !state.picked.has(i.id));
+  return c;
+}
 /** 每个 Agent 一共占多少。条的长短可以互相比，点一行去看里面。 */
 function usagePage() {
   const list = state.usage;
@@ -636,18 +658,20 @@ function usagePage() {
   const all = (u) => u.app + u.data;
   const most = Math.max(1, ...list.map(all));
   const rows = list.map((u) => {
-    const can = Math.min(u.data, sum(itemsOf(u.agent).filter(cleanable), free));
+    const good = itemsOf(u.agent).filter(cleanable);
+    const can = Math.min(u.data, sum(good, free));
+    const now = Math.min(can, sum(good.filter((i) => state.picked.has(i.id)), free));
     const part = (cls, n) => { const i = el('i', { className: cls }); i.style.width = `${(n / most) * 100}%`; return i; };
-    const parts = [u.app ? L(`应用 ${size(u.app)}`, `App ${size(u.app)}`) : null, L(`数据 ${size(u.data)}`, `data ${size(u.data)}`), can >= 2 ** 20 ? L(`其中能清 ${size(can)}`, `${size(can)} of it cleanable`) : null].filter(Boolean).join(L('，', ', '));
+    const parts = [u.app ? L(`应用 ${size(u.app)}`, `App ${size(u.app)}`) : null, L(`数据 ${size(u.data)}`, `data ${size(u.data)}`), can >= 2 ** 20 ? L(`其中能清 ${size(can)}`, `${size(can)} of it cleanable`) : null, now >= 2 ** 20 ? L(`已选 ${size(now)}`, `${size(now)} selected`) : null].filter(Boolean).join(L('，', ', '));
     const more = u.partial ? L('有的地方没有权限读，实际更多', "Some of it can't be read, so the real size is larger") : '';
-    return el('button', { className: 'use', 'aria-label': `${agentName(u.agent)} ${size(all(u))}${L('，', ', ')}${parts}`, onclick: () => go(u.agent) },
+    return el('div', { className: 'row' }, safeCheck(u.agent, good), el('button', { className: 'use', 'aria-label': `${agentName(u.agent)} ${size(all(u))}${L('，', ', ')}${parts}`, onclick: () => go(u.agent) },
       icon(u.agent), el('span', { className: 'about' }, el('span', { className: 'top' }, el('b', {}, agentName(u.agent)), el('span', { className: 'soft' }, parts)),
-        el('span', { className: 'bar' }, part('can', can), part('data', u.data - can), part('app', u.app))),
-      el('span', more ? { className: 'r', 'data-tip': more } : { className: 'r' }, `${size(all(u))}${u.partial ? '+' : ''}`), glyph('chevron-right'));
+        el('span', { className: 'bar' }, part('now', now), part('can', can - now), part('data', u.data - can), part('app', u.app))),
+      el('span', more ? { className: 'r', 'data-tip': more } : { className: 'r' }, `${size(all(u))}${u.partial ? '+' : ''}`), glyph('chevron-right')));
   });
   return el('div', {},
     el('div', { className: 'head' }, glyph('chart'), el('h1', {}, L('占用', 'Usage')), el('span', { className: 'gap' }), el('span', { className: 'can total' }, size(sum(list, all)))),
-    el('p', { className: 'keys' }, el('span', { className: 'can' }, L('现在能清', 'Cleanable now')), el('span', { className: 'data' }, L('其他数据', 'Other data')), el('span', { className: 'app' }, L('应用本身', 'The app')),
+    el('p', { className: 'keys' }, el('span', { className: 'now' }, L('已选，会清掉', 'Selected to clean')), el('span', { className: 'can' }, L('还能清', 'Also cleanable')), el('span', { className: 'data' }, L('其他数据', 'Other data')), el('span', { className: 'app' }, L('应用本身', 'The app')),
       el('span', { className: 'gap' }), L('不含你的项目', 'Your projects are not included')),
     ...rows);
 }
