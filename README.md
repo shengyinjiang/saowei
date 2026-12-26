@@ -53,7 +53,7 @@ Every rule is in [`rules.toml`](crates/core/rules/rules.toml). For a readable ve
 - **It leaves alone what is in use.** Open files, recent changes, and apps that are still running are skipped.
 - **Uninstalled apps can be put back.** They stay in the holding area until you empty it.
 - **It rescues your work first.** Scratch folders with reports, videos or documents aren't selected by default.
-- **No data is collected.** Saowei connects to GitHub only when you click Check for updates or Update.
+- **No data is collected.** Saowei connects to GitHub only when you click Check for updates or Update. If you turn on Automatic updates, which is off by default, it also checks once a day.
 
 Some things can't be put back: removed Git worktrees (the branch stays), and anything you choose to delete right away.
 
@@ -101,7 +101,7 @@ Items in the holding area still take up disk space until they are deleted. Expir
 <details>
 <summary><b>Privacy</b></summary>
 
-Saowei collects no data. It goes online only when you click Check for updates or Update, to read the latest version number from GitHub and download the new version. Its holding area, cleaning log, usage history and settings stay on your Mac, in `~/Library/Application Support/Saowei`.
+Saowei collects no data. It goes online only when you click Check for updates or Update, or if you turn on Automatic updates (off by default), to read the latest version number from GitHub and download the new version. Its holding area, cleaning log, usage history and settings stay on your Mac, in `~/Library/Application Support/Saowei`.
 
 To find projects and check what is in use, it reads the agents' local records, the list of running programs and the files they have open. None of this leaves your Mac.
 

@@ -106,6 +106,12 @@ window.saowei = {
       state.checking = false;
       if (state.view === 'settings') render();
       showUpdate(m);
+    } else if (m.type === 'autoupdate') {
+      window.AUTO_UPDATE = m.on;
+      if (section() === 'settings') render();
+    } else if (m.type === 'updateready') {
+      state.ready = m.latest;
+      if (section() === 'settings') render();
     } else if (m.type === 'updating' || m.type === 'updatefailed') {
       state.step?.(m);
     } else if (m.type === 'look') {
@@ -391,6 +397,8 @@ function settingsPage() {
       el('button', { className: 'switch', role: 'switch', 'aria-checked': String(on), 'aria-label': daily, disabled: !allowed && !on, onclick: () => send({ cmd: 'auto', on: !on }) })),
     row('history', L('清理记录', 'Cleaning log'), state.log.length ? L(`上次 ${dayTime(state.log[0].at)}`, `Last: ${dayTime(state.log[0].at)}`) : L('还没有清理过', 'Nothing cleaned yet'),
       el('button', { className: 'plain', disabled: !state.log.length, onclick: () => go('log') }, L('查看', 'View'))),
+    row('refresh-cw', L('自动更新', 'Automatic updates'), !window.AUTO_UPDATE ? '' : state.ready ? L(`${state.ready} 已下好，退出后换上`, `${state.ready} will be installed when you quit`) : L('每天看一次 GitHub', 'Checks GitHub once a day'),
+      el('button', { className: 'switch', role: 'switch', 'aria-checked': String(!!window.AUTO_UPDATE), 'aria-label': L('自动更新', 'Automatic updates'), onclick: () => send({ cmd: 'autoupdate', on: !window.AUTO_UPDATE }) })),
     row('download', L('版本', 'Version'), window.VERSION || '',
       el('button', { className: 'plain', disabled: !!state.checking, onclick: () => { state.checking = true; render(); send({ cmd: 'update' }); } }, state.checking ? L('正在检查…', 'Checking…') : L('检查更新', 'Check for updates'))));
 }

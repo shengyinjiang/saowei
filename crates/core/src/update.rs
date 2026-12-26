@@ -87,9 +87,11 @@ impl Work {
     }
 }
 
-impl Drop for Work {
-    fn drop(&mut self) {
-        if self.mount().join("Applications").symlink_metadata().is_ok() {
+impl Work {
+    /// 卸下安装包，返回卸干净了没有。
+    fn unmount(&self) -> bool {
+        let mounted = || self.mount().join("Applications").symlink_metadata().is_ok();
+        if mounted() {
             let _ = run(
                 "/usr/bin/hdiutil",
                 &[
@@ -100,18 +102,63 @@ impl Drop for Work {
                 ],
             );
         }
+        !mounted()
+    }
+}
+
+impl Drop for Work {
+    fn drop(&mut self) {
         // 没卸下来就不删，免得删到安装包里去。
-        if self.mount().join("Applications").symlink_metadata().is_err() {
+        if self.unmount() {
             let _ = fs::remove_dir_all(&self.0);
         }
     }
 }
 
-/// 下载、核对、替换。中间任何一步不对，现在的应用都保持原样。
-pub fn install(app: &Path, new: &Release, tell: &mut dyn FnMut(Step)) -> Result<(), String> {
+const WORK: &str = ".saowei-update-";
+
+/// 上次没走完就退出的，留下的临时文件夹清掉。还在运行的那个不动。
+fn sweep(parent: &Path) {
+    for e in fs::read_dir(parent).into_iter().flatten().flatten() {
+        let name = e.file_name();
+        let pid = name
+            .to_str()
+            .and_then(|n| n.strip_prefix(WORK))
+            .and_then(|p| p.parse::<i32>().ok());
+        // SAFETY: 信号 0 只查进程在不在，不发送信号。
+        if pid.is_some_and(|p| p > 0 && unsafe { libc::kill(p, 0) } != 0) {
+            drop(Work(e.path()));
+        }
+    }
+}
+
+/// 下载并核对好的新版，等着换上。丢掉它就会删掉临时文件。
+pub struct Ready {
+    work: Work,
+    app: PathBuf,
+    pub version: String,
+}
+
+impl Ready {
+    /// 换上新版。`now` 是正在运行的版本；应用已经被换过就不再动它。
+    pub fn swap(self, now: &str) -> Result<(), String> {
+        if plist(&self.app, "CFBundleShortVersionString").as_deref() != Some(now) {
+            return Err(crate::tr!(
+                "扫尾已经换过版本，重新打开就好",
+                "Saowei was already replaced. Just reopen it"
+            ));
+        }
+        swap(&self.work.0.join("new.app"), &self.app)
+            .map_err(|e| crate::tr!("换不成新版：{e}", "Couldn't replace the app: {e}"))
+    }
+}
+
+/// 下载、核对，放在应用旁边等着换。现在的应用不动。
+pub fn prepare(app: &Path, new: &Release, tell: &mut dyn FnMut(Step)) -> Result<Ready, String> {
     // 临时文件夹放在应用旁边：在同一个磁盘上，最后才能一下子换过去。
     let parent = app.parent().unwrap_or(app);
-    let work = Work(parent.join(format!(".saowei-update-{}", std::process::id())));
+    sweep(parent);
+    let work = Work(parent.join(format!("{WORK}{}", std::process::id())));
     fs::create_dir_all(work.mount()).map_err(|e| {
         crate::tr!(
             "没有权限改“{}”：{e}",
@@ -141,8 +188,39 @@ pub fn install(app: &Path, new: &Release, tell: &mut dyn FnMut(Step)) -> Result<
     run("/usr/bin/ditto", &[&work.mount().join("扫尾.app"), &fresh])
         .map_err(|e| crate::tr!("新版没复制过来：{e}", "Couldn't copy the new version: {e}"))?;
     verify(&fresh, &new.version)?;
-    swap(&fresh, app).map_err(|e| crate::tr!("换不成新版：{e}", "Couldn't replace the app: {e}"))
+    // 可能要等很久才换，安装包先卸下、删掉。
+    if work.unmount() {
+        let _ = fs::remove_file(&dmg);
+    }
+    Ok(Ready {
+        work,
+        app: app.to_path_buf(),
+        version: new.version.clone(),
+    })
 }
+
+/// 自动更新开着没有。默认关。
+pub fn auto() -> bool {
+    crate::i18n::saved("update").as_deref() == Some("auto")
+}
+
+pub fn set_auto(on: bool) -> Result<(), String> {
+    crate::i18n::save("update", if on { "auto" } else { "manual" })
+}
+
+/// 离上次自动检查满一天没有。时间就是这个空文件的修改时间。
+pub fn due(data_dir: &Path) -> bool {
+    let last = fs::metadata(data_dir.join(CHECKED)).and_then(|m| m.modified()).ok();
+    // 算不出隔了多久（比如系统时间调回去了），就当作该检查了。
+    last.and_then(|t| t.elapsed().ok())
+        .is_none_or(|d| d >= Duration::from_secs(24 * 3600))
+}
+
+pub fn checked(data_dir: &Path) {
+    let _ = fs::create_dir_all(data_dir).and_then(|()| fs::write(data_dir.join(CHECKED), ""));
+}
+
+const CHECKED: &str = "上次检查更新";
 
 fn download(new: &Release, to: &Path, tell: &mut dyn FnMut(Step)) -> Result<(), String> {
     let failed = || crate::tr!("没下载成，检查一下网络", "The download failed. Check your connection");
@@ -202,15 +280,21 @@ fn verify(app: &Path, version: &str) -> Result<(), String> {
     )
     .map_err(wrong)?;
     for (key, want) in [("CFBundleIdentifier", BUNDLE), ("CFBundleShortVersionString", version)] {
-        let out = Command::new("/usr/bin/plutil")
-            .args(["-extract", key, "raw", "-o", "-"])
-            .arg(app.join("Contents/Info.plist"))
-            .output();
-        if !out.is_ok_and(|o| o.status.success() && String::from_utf8_lossy(&o.stdout).trim() == want) {
+        if plist(app, key).as_deref() != Some(want) {
             return Err(wrong(String::new()));
         }
     }
     Ok(())
+}
+
+fn plist(app: &Path, key: &str) -> Option<String> {
+    let out = Command::new("/usr/bin/plutil")
+        .args(["-extract", key, "raw", "-o", "-"])
+        .arg(app.join("Contents/Info.plist"))
+        .output()
+        .ok()
+        .filter(|o| o.status.success())?;
+    Some(String::from_utf8_lossy(&out.stdout).trim().to_owned())
 }
 
 /// 两个位置一次对调，中途断电也不会两个都没有。
@@ -300,6 +384,59 @@ mod tests {
             "/Users/me/saowei/target/release/saowei-app",
         ] {
             assert!(bundle(Path::new(bad)).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn checks_once_a_day() {
+        let dir = tempfile::tempdir().unwrap();
+        assert!(due(dir.path()));
+        checked(dir.path());
+        assert!(!due(dir.path()));
+        let f = fs::File::options().write(true).open(dir.path().join(CHECKED)).unwrap();
+        f.set_modified(std::time::SystemTime::now() - Duration::from_secs(25 * 3600))
+            .unwrap();
+        assert!(due(dir.path()));
+    }
+
+    #[test]
+    fn sweeps_only_dead_leftovers() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut child = Command::new("/usr/bin/true").spawn().unwrap();
+        child.wait().unwrap();
+        let dead = dir.path().join(format!("{WORK}{}", child.id()));
+        let alive = dir.path().join(format!("{WORK}{}", std::process::id()));
+        let other = dir.path().join(format!("{WORK}x"));
+        for d in [&dead, &alive, &other] {
+            fs::create_dir(d).unwrap();
+        }
+        sweep(dir.path());
+        assert!(!dead.exists() && alive.exists() && other.exists());
+    }
+
+    #[test]
+    fn swaps_only_the_running_version() {
+        let dir = tempfile::tempdir().unwrap();
+        let make = |app: &Path, v: &str| {
+            fs::create_dir_all(app.join("Contents")).unwrap();
+            let text = format!(
+                "<plist version=\"1.0\"><dict><key>CFBundleShortVersionString</key><string>{v}</string></dict></plist>"
+            );
+            fs::write(app.join("Contents/Info.plist"), text).unwrap();
+        };
+        let app = dir.path().join("扫尾.app");
+        make(&app, "26.1.1");
+        for (now, after) in [("26.1.0", "26.1.1"), ("26.1.1", "26.1.2")] {
+            let work = Work(dir.path().join("work"));
+            make(&work.0.join("new.app"), "26.1.2");
+            let ready = Ready {
+                work,
+                app: app.clone(),
+                version: "26.1.2".into(),
+            };
+            assert_eq!(ready.swap(now).is_ok(), now == "26.1.1");
+            assert_eq!(plist(&app, "CFBundleShortVersionString").unwrap(), after);
+            assert!(!dir.path().join("work").exists());
         }
     }
 

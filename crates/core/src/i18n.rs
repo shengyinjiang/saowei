@@ -115,12 +115,12 @@ fn all_saved() -> serde_json::Map<String, serde_json::Value> {
         .unwrap_or_default()
 }
 
-fn saved(name: &str) -> Option<String> {
+pub(crate) fn saved(name: &str) -> Option<String> {
     all_saved().get(name)?.as_str().map(str::to_owned)
 }
 
 /// 只改一项，别的设置留着。
-fn save(name: &str, value: &str) -> Result<(), String> {
+pub(crate) fn save(name: &str, value: &str) -> Result<(), String> {
     let path = settings().ok_or_else(|| crate::tr!("找不到用户目录", "Can't find your home folder"))?;
     let mut all = all_saved();
     all.insert(name.to_owned(), value.into());
