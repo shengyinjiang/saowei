@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [26.1226.1] - 2026-12-26
+
 ### Changed
 
 - The Held page shows only items that can still be put back. The cleaning log moved to Settings, with one row for each time you clean, put back or delete.
