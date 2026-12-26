@@ -18,6 +18,7 @@ pub mod rescue;
 pub mod rules;
 pub mod safety;
 pub mod scan;
+pub mod update;
 pub mod usage;
 pub mod workspace;
 pub mod worktree;

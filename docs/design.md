@@ -54,6 +54,15 @@ The interface can only pass item IDs to the core, never paths.
 - **Settings take effect right away.** They have their own thread and don't wait for a scan. The reasons something can't be cleaned are kept in both languages, so changing the language needs no new scan.
 - **Scanning has to be quick.** `getattrlistbulk` asks macOS about a whole folder at once. Each folder is measured only once. `git ls-files` finds folders that aren't in Git, not `git status`. At most 4 threads run, because more get in each other's way.
 
+## Updating
+
+Click Update and Saowei downloads the new version, replaces itself and reopens.
+
+- **The download is checked first.** The checksum must match the one GitHub gives, the signature must be intact, and it must really be Saowei in that version. Otherwise nothing is installed.
+- **The swap is a single step.** The new version is placed next to the app, then `renamex_np` exchanges the two at once, so a power cut can't leave you with neither. If anything fails before that, the current app is unchanged and you can open the download page instead.
+- **It doesn't interrupt cleaning.** Updating takes the same lock as cleaning.
+- **One layer is missing.** Without an Apple Developer ID, the checksum and the installer both come from GitHub, so this is as trustworthy as downloading from the releases page yourself.
+
 ## Uninstalling apps
 
 - **What is listed:** apps in `/Applications` and `~/Applications`. Apple's own apps and Saowei aren't listed.

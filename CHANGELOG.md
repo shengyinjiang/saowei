@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [26.1226.2] - 2026-12-26
+
+### Changed
+
+- Updating takes one click. Saowei downloads the new version, checks it, replaces itself and reopens. There is no installer to open.
+
 ## [26.1226.1] - 2026-12-26
 
 ### Changed
