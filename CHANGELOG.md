@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [26.1226.3] - 2026-12-26
+
 ### Added
 
 - Automatic updates, a switch in Settings that is off by default. Saowei checks GitHub once a day, downloads a new version in the background and installs it when you quit.
