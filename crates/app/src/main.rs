@@ -16,7 +16,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, mpsc};
+use std::sync::{Arc, Mutex, PoisonError, mpsc};
 use std::time::{Duration, Instant};
 use tao::dpi::LogicalSize;
 use tao::event::{Event, WindowEvent};
@@ -77,6 +77,10 @@ enum Request {
     Update,
     /// 下载新版，换好后重新打开。
     Install,
+    /// 开关自动更新。
+    AutoUpdate {
+        on: bool,
+    },
     /// 打开下载页。自动更新不成时用。
     Download,
     /// 外观：跟随系统、浅色、深色。
@@ -133,6 +137,20 @@ fn main() {
         });
     }
 
+    // 自动更新打开时，每天最多看一次有没有新版。一直开着不关也会看。
+    let news = events.create_proxy();
+    std::thread::spawn(move || {
+        loop {
+            if update::auto()
+                && Env::detect().is_ok_and(|e| update::due(&e.data_dir))
+                && let Some(v) = fetch_update()
+            {
+                let _ = news.send_event(v);
+            }
+            std::thread::sleep(Duration::from_secs(3600));
+        }
+    });
+
     let mut menu = build_menu();
     menu.init_for_nsapp();
     let picked = events.create_proxy();
@@ -155,12 +173,13 @@ fn main() {
     let webview = WebViewBuilder::new()
         .with_html(page())
         .with_initialization_script(format!(
-            "window.LANG = '{}'; window.LANG_CHOICE = '{}'; window.LOOK = '{}'; window.VERSION = '{}'; window.UPDATED = {};",
+            "window.LANG = '{}'; window.LANG_CHOICE = '{}'; window.LOOK = '{}'; window.VERSION = '{}'; window.UPDATED = {}; window.AUTO_UPDATE = {};",
             pick("zh", "en"),
             saowei_core::i18n::choice(),
             saowei_core::i18n::look(),
             env!("CARGO_PKG_VERSION"),
-            std::env::args().any(|a| a == "--updated"),
+            just_updated(),
+            update::auto(),
         ))
         .with_ipc_handler(move |msg| {
             match serde_json::from_str::<Request>(msg.body()) {
@@ -171,6 +190,21 @@ fn main() {
                 Ok(Request::Update) => {
                     let net = drag.clone();
                     std::thread::spawn(move || net.send_event(check_update()));
+                }
+                Ok(Request::AutoUpdate { on }) => {
+                    let net = drag.clone();
+                    std::thread::spawn(move || {
+                        let can = std::env::current_exe().map_err(|e| e.to_string()).and_then(|e| update::bundle(&e));
+                        let done = if on { can.map(drop) } else { Ok(()) }.and_then(|()| update::set_auto(on));
+                        if let Err(e) = done {
+                            let _ = net.send_event(toast(Err(e)));
+                        } else if net.send_event(json!({"type": "autoupdate", "on": on})).is_ok()
+                            && on
+                            && let Some(v) = fetch_update()
+                        {
+                            let _ = net.send_event(v);
+                        }
+                    });
                 }
                 Ok(Request::Install) => {
                     let net = drag.clone();
@@ -280,6 +314,7 @@ fn main() {
                 event: WindowEvent::CloseRequested,
                 ..
             } => *flow = ControlFlow::Exit,
+            Event::LoopDestroyed => swap_on_exit(),
             _ => {}
         }
     });
@@ -465,7 +500,7 @@ impl Worker {
             Request::Stash => vec![stash(&env, &self.set)],
             Request::Update => vec![check_update()],
             // 要重新打开窗口，只在有窗口时做。
-            Request::Install => vec![],
+            Request::Install | Request::AutoUpdate { .. } => vec![],
             Request::Download => {
                 let _ = Command::new("/usr/bin/open")
                     .arg(format!("{}/latest", update::RELEASES))
@@ -876,10 +911,14 @@ fn check_update() -> Value {
     }
 }
 
+/// 自动下好的新版，等退出时换上。更新的整个过程都占着它，不会同时下载两份。
+static READY: Mutex<Option<update::Ready>> = Mutex::new(None);
+
 /// 下载新版换上去，成了就通知窗口重新打开。
 fn install_update(emit: &mut dyn FnMut(Value)) -> Result<Value, String> {
     let env = Env::detect()?;
     let app = update::bundle(&std::env::current_exe().map_err(|e| e.to_string())?)?;
+    let mut ready = READY.lock().unwrap_or_else(PoisonError::into_inner);
     // 正在清理时不能换。锁一直占着，直到退出。
     let lock = auto::lock(&env)?;
     let new = update::latest()
@@ -887,14 +926,58 @@ fn install_update(emit: &mut dyn FnMut(Value)) -> Result<Value, String> {
     if update::numbers(&new.version) <= update::numbers(env!("CARGO_PKG_VERSION")) {
         return Err(saowei_core::tr!("已经是最新版", "This is the latest version"));
     }
-    update::install(&app, &new, &mut |step| {
-        emit(match step {
-            update::Step::Download(part) => json!({"type": "updating", "part": part}),
-            update::Step::Install => json!({"type": "updating"}),
-        });
-    })?;
+    // 自动下好的就是这一版，直接用；是更早的就先删掉。
+    let next = match ready.take().filter(|r| r.version == new.version) {
+        Some(r) => r,
+        None => update::prepare(&app, &new, &mut |step| {
+            emit(match step {
+                update::Step::Download(part) => json!({"type": "updating", "part": part}),
+                update::Step::Install => json!({"type": "updating"}),
+            });
+        })?,
+    };
+    next.swap(env!("CARGO_PKG_VERSION"))?;
     std::mem::forget(lock);
     Ok(json!({"type": "restart", "app": app}))
+}
+
+/// 自动更新：有新版就在后台下好。不成就算了，下次再试，不打扰人。
+fn fetch_update() -> Option<Value> {
+    let env = Env::detect().ok()?;
+    let app = update::bundle(&std::env::current_exe().ok()?).ok()?;
+    let mut ready = READY.lock().unwrap_or_else(PoisonError::into_inner);
+    let new = update::latest()?;
+    let have = ready.as_ref().map_or(env!("CARGO_PKG_VERSION"), |r| &r.version);
+    if update::numbers(&new.version) > update::numbers(have) {
+        *ready = None;
+        *ready = Some(update::prepare(&app, &new, &mut |_| {}).ok()?);
+    }
+    update::checked(&env.data_dir);
+    ready
+        .as_ref()
+        .map(|r| json!({"type": "updateready", "latest": r.version}))
+}
+
+/// 退出时换上自动下好的新版。正在清理、正在下载，或者开关已经关掉，就不换。
+fn swap_on_exit() {
+    let Some(next) = READY.try_lock().ok().and_then(|mut r| r.take()) else {
+        return;
+    };
+    let Ok(env) = Env::detect() else { return };
+    if update::auto()
+        && let Ok(_lock) = auto::lock(&env)
+        && next.swap(env!("CARGO_PKG_VERSION")).is_ok()
+    {
+        let _ = std::fs::write(env.data_dir.join(SWAPPED), "");
+    }
+}
+
+/// 有这个空文件，说明上次退出时换了新版，这次打开要说一声。
+const SWAPPED: &str = "刚换新版";
+
+fn just_updated() -> bool {
+    std::env::args().any(|a| a == "--updated")
+        || Env::detect().is_ok_and(|e| std::fs::remove_file(e.data_dir.join(SWAPPED)).is_ok())
 }
 
 /// 记住发给界面的结果，下次打开先显示它。只是为了快，记不成也没关系。

@@ -60,6 +60,7 @@ Click Update and Saowei downloads the new version, replaces itself and reopens.
 
 - **The download is checked first.** The checksum must match the one GitHub gives, the signature must be intact, and it must really be Saowei in that version. Otherwise nothing is installed.
 - **The swap is a single step.** The new version is placed next to the app, then `renamex_np` exchanges the two at once, so a power cut can't leave you with neither. If anything fails before that, the current app is unchanged and you can open the download page instead.
+- **Automatic updates are off by default.** Once turned on in Settings, Saowei checks GitHub at most once a day, downloads and checks a new version in the background, and swaps it in when you quit. The next launch says so. It doesn't swap if cleaning is running, the download isn't finished or the switch has been turned off.
 - **It doesn't interrupt cleaning.** Updating takes the same lock as cleaning.
 - **One layer is missing.** Without an Apple Developer ID, the checksum and the installer both come from GitHub, so this is as trustworthy as downloading from the releases page yourself.
 
