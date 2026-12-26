@@ -9,7 +9,7 @@ use saowei_core::i18n::pick;
 use saowei_core::inuse::InUse;
 use saowei_core::rules::RuleSet;
 use saowei_core::scan::{self, Report};
-use saowei_core::{Env, admin, advise, apps, auto, history, keep, log, quarantine, usage};
+use saowei_core::{Env, admin, advise, apps, auto, history, keep, log, quarantine, update, usage};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::io::Write;
@@ -75,7 +75,9 @@ enum Request {
     Usage,
     /// 去 GitHub 看有没有新版。只有用户点了才会联网。
     Update,
-    /// 打开下载页。
+    /// 下载新版，换好后重新打开。
+    Install,
+    /// 打开下载页。自动更新不成时用。
     Download,
     /// 外观：跟随系统、浅色、深色。
     Look {
@@ -153,11 +155,12 @@ fn main() {
     let webview = WebViewBuilder::new()
         .with_html(page())
         .with_initialization_script(format!(
-            "window.LANG = '{}'; window.LANG_CHOICE = '{}'; window.LOOK = '{}'; window.VERSION = '{}';",
+            "window.LANG = '{}'; window.LANG_CHOICE = '{}'; window.LOOK = '{}'; window.VERSION = '{}'; window.UPDATED = {};",
             pick("zh", "en"),
             saowei_core::i18n::choice(),
             saowei_core::i18n::look(),
             env!("CARGO_PKG_VERSION"),
+            std::env::args().any(|a| a == "--updated"),
         ))
         .with_ipc_handler(move |msg| {
             match serde_json::from_str::<Request>(msg.body()) {
@@ -168,6 +171,14 @@ fn main() {
                 Ok(Request::Update) => {
                     let net = drag.clone();
                     std::thread::spawn(move || net.send_event(check_update()));
+                }
+                Ok(Request::Install) => {
+                    let net = drag.clone();
+                    std::thread::spawn(move || {
+                        let done = install_update(&mut |v| drop(net.send_event(v)))
+                            .unwrap_or_else(|e| json!({"type": "updatefailed", "text": e}));
+                        let _ = net.send_event(done);
+                    });
                 }
                 Ok(req @ (Request::Apps | Request::Uninstall { .. })) => drop(apps_tx.send(req)),
                 Ok(
@@ -210,6 +221,15 @@ fn main() {
                         let _ = done.send_event(export_skill(dir.path()));
                     }
                 });
+            }
+            Event::UserEvent(e) if e["type"] == "restart" => {
+                let app = PathBuf::from(e["app"].as_str().unwrap_or_default());
+                // 演示时把演示用的设置带过去，不碰真实文件。
+                let keep: Vec<(String, String)> = std::env::vars()
+                    .filter(|(k, _)| is_demo() && k.starts_with("SAOWEI_"))
+                    .collect();
+                let _ = update::reopen(&app, &keep);
+                *flow = ControlFlow::Exit;
             }
             Event::UserEvent(e) if e["type"] == "saveas" => {
                 let mut choose = rfd::AsyncFileDialog::new()
@@ -307,7 +327,6 @@ const COPY: &str = "copy-skill";
 const UPDATE: &str = "update";
 const LICENSE: &str = "license";
 const RULES: &str = "rules";
-const RELEASES: &str = "https://github.com/shengyinjiang/saowei/releases";
 
 fn build_menu() -> Menu {
     let menu = Menu::new();
@@ -445,8 +464,12 @@ impl Worker {
             }
             Request::Stash => vec![stash(&env, &self.set)],
             Request::Update => vec![check_update()],
+            // 要重新打开窗口，只在有窗口时做。
+            Request::Install => vec![],
             Request::Download => {
-                let _ = Command::new("/usr/bin/open").arg(format!("{RELEASES}/latest")).status();
+                let _ = Command::new("/usr/bin/open")
+                    .arg(format!("{}/latest", update::RELEASES))
+                    .status();
                 vec![]
             }
             Request::Look { value } => match saowei_core::i18n::set_look(&value) {
@@ -844,32 +867,34 @@ fn is_demo() -> bool {
 /// 问 GitHub 最新发布的是哪一版。只取版本号，不发送任何数据。
 fn check_update() -> Value {
     let now = env!("CARGO_PKG_VERSION");
-    let out = Command::new("/usr/bin/curl")
-        .args([
-            "-fsS",
-            "--proto",
-            "=https",
-            "-m",
-            "15",
-            "https://api.github.com/repos/shengyinjiang/saowei/releases/latest",
-        ])
-        .output();
-    let latest = out
-        .ok()
-        .filter(|o| o.status.success())
-        .and_then(|o| serde_json::from_slice::<Value>(&o.stdout).ok())
-        .and_then(|v| Some(v["tag_name"].as_str()?.trim_start_matches('v').to_owned()))
-        .filter(|v| !numbers(v).is_empty());
-    match latest {
-        Some(v) => json!({"type": "update", "now": now, "latest": v, "newer": numbers(&v) > numbers(now)}),
+    match update::latest() {
+        Some(r) => {
+            let newer = update::numbers(&r.version) > update::numbers(now);
+            json!({"type": "update", "now": now, "latest": r.version, "newer": newer})
+        }
         None => json!({"type": "update", "now": now}),
     }
 }
 
-/// 版本号拆成数字来比。不是纯数字的版本号当作没有。
-fn numbers(v: &str) -> Vec<u32> {
-    let all: Option<Vec<u32>> = v.split('.').map(|n| n.parse().ok()).collect();
-    all.unwrap_or_default()
+/// 下载新版换上去，成了就通知窗口重新打开。
+fn install_update(emit: &mut dyn FnMut(Value)) -> Result<Value, String> {
+    let env = Env::detect()?;
+    let app = update::bundle(&std::env::current_exe().map_err(|e| e.to_string())?)?;
+    // 正在清理时不能换。锁一直占着，直到退出。
+    let lock = auto::lock(&env)?;
+    let new = update::latest()
+        .ok_or_else(|| saowei_core::tr!("没连上 GitHub，过一会儿再试", "Couldn't reach GitHub. Try again later"))?;
+    if update::numbers(&new.version) <= update::numbers(env!("CARGO_PKG_VERSION")) {
+        return Err(saowei_core::tr!("已经是最新版", "This is the latest version"));
+    }
+    update::install(&app, &new, &mut |step| {
+        emit(match step {
+            update::Step::Download(part) => json!({"type": "updating", "part": part}),
+            update::Step::Install => json!({"type": "updating"}),
+        });
+    })?;
+    std::mem::forget(lock);
+    Ok(json!({"type": "restart", "app": app}))
 }
 
 /// 记住发给界面的结果，下次打开先显示它。只是为了快，记不成也没关系。
@@ -932,18 +957,4 @@ fn error(text: String) -> Value {
 
 fn notice(text: String) -> Value {
     json!({"type": "notice", "text": text})
-}
-
-#[cfg(test)]
-mod tests {
-    use super::numbers;
-
-    #[test]
-    fn newer_versions() {
-        assert!(numbers("26.1226.1") > numbers("26.1225.2"));
-        assert!(numbers("26.1225.10") > numbers("26.1225.9"));
-        assert!(numbers("27.101.1") > numbers("26.1231.3"));
-        assert!(numbers("26.1225.2") <= numbers("26.1225.2"));
-        assert!(numbers("<b>1</b>").is_empty() && numbers("").is_empty());
-    }
 }

@@ -106,6 +106,8 @@ window.saowei = {
       state.checking = false;
       if (state.view === 'settings') render();
       showUpdate(m);
+    } else if (m.type === 'updating' || m.type === 'updatefailed') {
+      state.step?.(m);
     } else if (m.type === 'look') {
       LOOK = m.value;
       render();
@@ -347,10 +349,32 @@ function showUpdate(m) {
   if (!m.latest) return toast(L('没连上 GitHub，过一会儿再试', 'Couldn\'t reach GitHub. Try again later'));
   if (!m.newer) return toast(L(`已是最新版 ${m.now}`, `${m.now} is the latest version`));
   if ($('dialog').open) return toast(L(`有新版 ${m.latest}`, `Version ${m.latest} is available`));
-  return dialog(el('h2', {}, L(`有新版 ${m.latest}`, `Version ${m.latest} is available`)),
-    el('p', { className: 'soft' }, L(`现在是 ${m.now}`, `You have ${m.now}`)),
-    el('div', { className: 'buttons' }, el('button', { className: 'plain', onclick: close }, L('以后再说', 'Not now')),
-      el('button', { className: 'main', onclick: () => { close(); send({ cmd: 'download' }); } }, L('去下载', 'Download'))));
+  const note = el('p', { className: 'soft', role: 'status' }, L(`现在是 ${m.now}`, `You have ${m.now}`));
+  const fill = el('i');
+  const bar = el('div', { className: 'progress' }, fill);
+  bar.style.visibility = 'hidden';
+  const later = el('button', { className: 'plain', onclick: close }, L('以后再说', 'Not now'));
+  const go = el('button', { className: 'main', onclick: () => {
+    bar.style.visibility = '';
+    later.disabled = go.disabled = true;
+    note.textContent = L('正在下载…', 'Downloading…');
+    // 有 step 时，按 Esc 关不掉窗口。
+    state.step = (p) => {
+      if (p.text !== undefined) {
+        state.step = null;
+        bar.style.visibility = 'hidden';
+        note.textContent = p.text;
+        later.disabled = false;
+        go.replaceWith(el('button', { className: 'main', onclick: () => { close(); send({ cmd: 'download' }); } }, L('去下载页', 'Open download page')));
+        return;
+      }
+      const all = p.part === undefined;
+      note.textContent = all ? L('正在安装，马上重新打开…', 'Installing. Saowei will reopen…') : L(`正在下载 ${Math.round(p.part * 100)}%`, `Downloading ${Math.round(p.part * 100)}%`);
+      fill.style.width = `${all ? 100 : p.part * 100}%`;
+    };
+    send({ cmd: 'install' });
+  } }, L('更新', 'Update'));
+  return dialog(el('h2', {}, L(`有新版 ${m.latest}`, `Version ${m.latest} is available`)), note, bar, el('div', { className: 'buttons' }, later, go));
 }
 /** 设置。语言的三个选项用各自的语言写，不管现在是什么语言都认得出。 */
 function settingsPage() {
@@ -962,4 +986,5 @@ $('clean').addEventListener('click', () => (state.view === 'apps' ? confirmUnins
 // 清理途中按 Esc 不关窗口，免得以为停了。
 $('dialog').addEventListener('cancel', (e) => { if (state.step) e.preventDefault(); });
 render();
+if (window.UPDATED) toast(L(`已更新到 ${window.VERSION}`, `Updated to ${window.VERSION}`));
 send({ cmd: 'scan' });
