@@ -1,5 +1,3 @@
-![扫尾](https://raw.githubusercontent.com/shengyinjiang/saowei/main/docs/images/zh-agent.png)
-
 ## 安装
 
 1. 下载下面的 `Saowei-版本号.dmg`，双击打开，把"扫尾"拖进"应用程序"。

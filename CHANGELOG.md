@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [26.1231.1] - 2026-12-31
+
+### Fixed
+
+- The number on the Overview page now matches what gets cleaned. Items that became cleanable since the last time you opened Saowei were counted but not selected.
+- Items that turn out to hold your work since the last scan are no longer left selected.
+
 ## [26.1226.3] - 2026-12-26
 
 ### Added

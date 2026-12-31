@@ -62,6 +62,12 @@ const statusText = (s) => ({
   in_use: L('有程序在用', 'In use by a program'), needs_quit: L(`退出 ${s.text} 后可清`, `Quit ${s.text} first`), protected: L(s.text?.zh, s.text?.en), keep: L('只提示', 'Listed only'), kept: L('你设了以后别清', 'You chose to never clean this'),
 })[s.kind];
 
+/** 上次的结果换成新的时，哪些带着勾。能不能放心清和上次一样的，留着用户的勾选；变了的，按新的默认。 */
+function repick(items, before, kept) {
+  const was = new Map(before.map((i) => [i.id, i.preselect]));
+  return new Set(items.filter((i) => (was.get(i.id) === i.preselect ? kept.has(i.id) : i.preselect)).map((i) => i.id));
+}
+
 window.saowei = {
   receive(m) {
     if (m.type === 'report') {
@@ -77,10 +83,8 @@ window.saowei = {
       if (fresh) {
         state.growth = m.growth;
         // 先看到的是上次的结果时，数字不再滚一遍，勾选也保留。
-        const seen = state.stale ? new Set(before.map((i) => i.id)) : new Set();
-        const kept = state.picked;
         state.count = !state.stale;
-        state.picked = new Set(m.data.items.filter((i) => (seen.has(i.id) ? kept.has(i.id) : i.preselect)).map((i) => i.id));
+        state.picked = repick(m.data.items, state.stale ? before : [], state.picked);
         state.stale = !!m.old;
       }
       // 取消“以后别清”的，恢复成默认的勾选。
@@ -275,12 +279,12 @@ const spinner = () => { const g = glyph('refresh-cw'); g.classList.add('spin'); 
 /* ── 概览：一个数字，一个按钮 ── */
 function home() {
   const r = state.report;
-  const safe = sum(r.items.filter((i) => i.preselect), free);
-  const ready = r.items.filter((i) => i.preselect);
-  const projects = sum(ready.filter((i) => ruleOf(i).agent === 'workspace'), free);
-  const used = r.disk_total - r.disk_free;
+  // 数字和弹窗用同一份名单：显示多少，点下去就清多少。
   const list = pickedHere();
-  const total = size(sum(list, free));
+  const sure = sum(list, free);
+  const projects = sum(list.filter((i) => ruleOf(i).agent === 'workspace'), free);
+  const used = r.disk_total - r.disk_free;
+  const total = size(sure);
   const bar = (n) => { const i = el('i'); i.style.width = `${(n / (r.disk_total || 1)) * 100}%`; return i; };
   const chip = (name, value, tip) => el('span', { className: 'chip', 'data-tip': tip, tabIndex: 0, 'aria-label': `${tip} ${value}` }, glyph(name), value);
   const chips = [];
@@ -289,7 +293,7 @@ function home() {
     chips.push(el('button', { className: 'chip warn', 'aria-label': text, 'data-tip': L('没有权限', 'No permission'), onclick: showBlocked }, glyph('lock'), text));
   }
   const link = (name, text, value, view) => el('button', { className: 'chip', onclick: () => go(view) }, glyph(name), `${text} ${size(value)}`);
-  if (safe - projects > 0) chips.push(link('robot', 'Agent', safe - projects, 'agent'));
+  if (sure - projects > 0) chips.push(link('robot', 'Agent', sure - projects, 'agent'));
   if (projects > 0) chips.push(link('folders', L('项目', 'Projects'), projects, 'workspace'));
   const g = state.growth;
   if (g && Math.abs(g.free_change) > 100 * 2 ** 20) {
@@ -297,10 +301,10 @@ function home() {
     chips.push(chip(less ? 'trending-down' : 'trending-up', size(Math.abs(g.free_change)),
       `${less ? L('可用空间少了', 'Less free space') : L('可用空间多了', 'More free space')}\n${L(`和 ${when(g.since)} 比`, `Compared with ${when(g.since)}`)}`));
   }
-  const big = el('p', { className: 'big', 'data-tip': L('放心清', 'Safe to clean'), tabIndex: 0 }, size(safe));
+  const big = el('p', { className: 'big', 'data-tip': L('勾选的', 'Selected'), tabIndex: 0 }, total);
   if (state.count) {
     state.count = false;
-    countUp(big, safe);
+    countUp(big, sure);
   }
   return el('div', { className: 'home' },
     r.inuse_unknown ? el('p', { className: 'soft' }, L('没查到哪些文件正在用，请重新扫描', 'Couldn\'t check which files are in use. Scan again')) : null,
@@ -310,7 +314,7 @@ function home() {
       className: 'round', disabled: !list.length || state.stale, onclick: confirmClean, 'aria-label': L(`清理 ${total}`, `Clean ${total}`),
       'data-tip': L(`清理 ${total}`, `Clean ${total}`),
     }, state.stale ? spinner() : glyph('brush-cleaning')),
-    el('div', { className: 'meter', tabIndex: 0, 'data-tip': `${L(`磁盘可用 ${size(r.disk_free)}`, `${size(r.disk_free)} free`)}\n${L(`共 ${size(r.disk_total)}`, `of ${size(r.disk_total)}`)}` }, bar(Math.max(0, used - safe)), bar(safe)),
+    el('div', { className: 'meter', tabIndex: 0, 'data-tip': `${L(`磁盘可用 ${size(r.disk_free)}`, `${size(r.disk_free)} free`)}\n${L(`共 ${size(r.disk_total)}`, `of ${size(r.disk_total)}`)}` }, bar(Math.max(0, used - sure)), bar(sure)),
     el('div', { className: 'chips' }, ...chips),
     el('div', { className: 'tools' }, button('refresh-cw', L('重新扫描', 'Scan again'), scan)));
 }
